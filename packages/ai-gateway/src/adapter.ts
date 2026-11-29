@@ -99,6 +99,12 @@ export interface TextRequest {
   readonly tools?: readonly ToolSpec[];
   /** Called with each piece of the answer as it arrives. Absent: one answer at the end. */
   readonly onDelta?: (text: string) => void;
+  /**
+   * 2026-11-29 (owner) — an answer the provider stopped at the output limit
+   * is RETURNED, marked `truncated`, instead of failing — only for a text
+   * answer with no tool call. Absent: a cut-off answer fails (M-12).
+   */
+  readonly acceptTruncated?: boolean;
 }
 
 /*
@@ -147,6 +153,8 @@ export interface TextResult {
   readonly usage: UsageUnits;
   /** What the provider says it used, when it differs from what was asked for. */
   readonly modelKey: string;
+  /** The provider stopped at the output limit (`acceptTruncated` only). */
+  readonly truncated?: boolean;
 }
 
 /** PR A (item 6, F-106) — the provider's image quality setting. */

@@ -702,6 +702,79 @@ export class CreditLedgerService {
   }
 
   /**
+   * Give back what a SETTLED reservation charged (owner decision, 2026-11-29).
+   *
+   * For a charge whose result was then lost — the Copilot's answer was
+   * charged, and saving it failed — the customer must not pay for nothing.
+   * Each `USAGE_CHARGE` row the settle wrote is returned to the bucket it was
+   * drawn from, as a `REFUND` row of the same amount; the reservation stays
+   * SETTLED (its history is not rewritten) and the wallet balance rises.
+   *
+   * IDEMPOTENT on the reservation: each refund row's key is derived from its
+   * charge row, so a retry finds them and refunds nothing twice. Returns the
+   * total refunded by THIS call (0 when nothing was charged, or already done).
+   */
+  async refundSettled(reservationId: string, reason: string): Promise<bigint> {
+    const now = this.#clock.now();
+    return this.#prisma.$transaction(async (tx) => {
+      const reservation = await this.#lockReservation(tx, reservationId);
+      if (!reservation) throw new AppError('NOT_FOUND', 'Reservation not found.');
+      if (reservation.status !== 'SETTLED') return 0n;
+
+      const charges = await tx.creditTransaction.findMany({
+        where: { reservationId: reservation.id, type: 'USAGE_CHARGE' },
+        orderBy: { occurredAt: 'asc' },
+      });
+      if (charges.length === 0) return 0n;
+
+      const wallet = await this.#lockWallet(tx, reservation.workspaceId);
+      let running = wallet.balanceMilliCredits;
+      let refunded = 0n;
+      for (const charge of charges) {
+        const idempotencyKey = `${charge.idempotencyKey}:refund`;
+        const done = await tx.creditTransaction.findUnique({ where: { idempotencyKey } });
+        if (done) continue;
+        const amount = -charge.amountMilliCredits;
+        if (amount <= 0n || !charge.sourceGrantId) continue;
+        // Back into the bucket it came from (its remaining never exceeds its amount).
+        await tx.creditGrant.update({
+          where: { id: charge.sourceGrantId },
+          data: { remainingMilliCredits: { increment: amount } },
+        });
+        running += amount;
+        refunded += amount;
+        await tx.creditTransaction.create({
+          data: {
+            workspaceId: reservation.workspaceId,
+            walletId: wallet.id,
+            type: 'REFUND',
+            amountMilliCredits: amount,
+            balanceAfterMilliCredits: running,
+            reason,
+            idempotencyKey,
+            actorType: 'SYSTEM',
+            actorId: null,
+            occurredAt: now,
+            sourceGrantId: charge.sourceGrantId,
+            reservationId: reservation.id,
+          },
+        });
+      }
+      if (refunded > 0n) {
+        await tx.creditWallet.update({
+          where: { id: wallet.id },
+          data: {
+            balanceMilliCredits: running,
+            lifetimeConsumedMilliCredits: wallet.lifetimeConsumedMilliCredits - refunded,
+            version: { increment: 1 },
+          },
+        });
+      }
+      return refunded;
+    });
+  }
+
+  /**
    * Give the whole hold back. The failure path, and the sweeper's.
    *
    * Zero `USAGE_CHARGE` rows are written, which is the mechanism behind "a

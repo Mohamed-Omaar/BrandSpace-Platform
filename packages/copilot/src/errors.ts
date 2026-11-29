@@ -103,6 +103,18 @@ export function copilotGenerationFailed(customerMessage: string | null): AppErro
   );
 }
 
+/**
+ * 2026-11-29 (owner) — the answer was written and charged, and saving it
+ * failed: the charge was given back (`refunded`). The page keeps the text it
+ * streamed and says so.
+ */
+export function copilotAnswerNotSaved(refunded: boolean): AppError {
+  return new AppError('INTERNAL', 'The answer could not be saved.', {
+    reason: 'answer_not_saved',
+    refunded,
+  });
+}
+
 /** PR B — the person pressed Stop: no answer, and nothing was charged. */
 export function copilotTurnStopped(): AppError {
   return new AppError('CONFLICT', 'Stopped. Nothing was charged.', { reason: 'stopped' });
