@@ -118,6 +118,7 @@ export {
   modelArguments,
   CONVERSATION_RULES,
   REPLY_MAX_CHARS,
+  lastFullSentence,
   boundedReply,
   groundedOnBrandBrain,
   replyLanguage,

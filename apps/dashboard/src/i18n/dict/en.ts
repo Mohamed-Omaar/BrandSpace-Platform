@@ -3307,6 +3307,10 @@ export const en = {
   'copilot.confirmationExpires': 'Confirmation expires',
   'copilot.rejectedTools':
     'The assistant asked for actions you do not have permission for. They were left out.',
+  'copilot.notSaved': 'Not saved',
+  'copilot.notSavedRefunded':
+    'This answer could not be saved, so its credits were returned. You can try again.',
+  'copilot.retry': 'Try again',
   'copilot.failed': 'That could not be completed. Nothing was changed, and nothing was charged.',
   'copilot.search': 'Search the conversation',
   'copilot.searchPlaceholder': 'Search the conversation…',
