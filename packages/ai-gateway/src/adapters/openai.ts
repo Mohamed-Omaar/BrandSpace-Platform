@@ -325,11 +325,21 @@ export class OpenAiAdapter implements AiProviderAdapter {
       if (answer.finishReason === 'content_filter' || answer.refusal) {
         throw new ProviderContentFilteredError();
       }
-      if (answer.finishReason === 'length') throw new ProviderTruncatedError('length');
+      // A text answer stopped at the limit is kept when the caller asked
+      // (`acceptTruncated`); a tool call cut off never is, its arguments are
+      // incomplete.
+      const keepCut =
+        request.acceptTruncated === true &&
+        answer.toolCalls.length === 0 &&
+        answer.text.trim() !== '';
+      if (answer.finishReason === 'length' && !keepCut) {
+        throw new ProviderTruncatedError('length');
+      }
       if (answer.toolCalls.length === 0 && answer.text.trim() === '') {
         throw new ProviderTruncatedError('empty');
       }
       return {
+        ...(answer.finishReason === 'length' ? { truncated: true } : {}),
         text: answer.text,
         ...(answer.toolCalls.length > 0 ? { toolCalls: answer.toolCalls } : {}),
         usage: { promptTokens: answer.promptTokens, completionTokens: answer.completionTokens },
@@ -356,7 +366,6 @@ export class OpenAiAdapter implements AiProviderAdapter {
     ) {
       throw new ProviderContentFilteredError();
     }
-    if (choice?.finish_reason === 'length') throw new ProviderTruncatedError('length');
     const toolCalls = (choice?.message?.tool_calls ?? []).flatMap((call) =>
       typeof call.id === 'string' && typeof call.function?.name === 'string'
         ? [
@@ -371,11 +380,19 @@ export class OpenAiAdapter implements AiProviderAdapter {
     );
     const content = choice?.message?.content;
     const text = typeof content === 'string' ? content : '';
+    const cut = choice?.finish_reason === 'length';
+    if (
+      cut &&
+      !(request.acceptTruncated === true && toolCalls.length === 0 && text.trim() !== '')
+    ) {
+      throw new ProviderTruncatedError('length');
+    }
     if (toolCalls.length === 0) {
       if (typeof content !== 'string') throw new ProviderShapeError('text');
       if (text.trim() === '') throw new ProviderTruncatedError('empty');
     }
     return {
+      ...(cut ? { truncated: true } : {}),
       text,
       ...(toolCalls.length > 0 ? { toolCalls } : {}),
       usage: {

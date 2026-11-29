@@ -10,9 +10,9 @@ import type {
 } from '@brandspace/ai-gateway';
 import { BRAND_PROFILE_INSTRUCTION } from '@brandspace/brand-brain';
 import type { LiveAuthorization } from './authorization';
-import { copilotGenerationFailed, copilotTurnStopped } from './errors';
+import { copilotAnswerNotSaved, copilotGenerationFailed, copilotTurnStopped } from './errors';
 import type { AgentPrepared, OrchestratorRun, TurnInput } from './orchestrator';
-import { TurnStoppedError } from './orchestrator';
+import { TurnStoppedError, lastFullSentence } from './orchestrator';
 import { findTool } from './tools';
 import { estimatePrompt, fitPrompt, type PromptParts } from './agent-budget';
 
@@ -455,6 +455,12 @@ export interface AgentToolPort {
 
 export type AgentEvent =
   | { readonly type: 'delta'; readonly text: string }
+  /**
+   * 2026-11-29 (owner) — A RETRY NEVER REPEATS TEXT: the attempt that streamed
+   * was retried, so the page keeps only the first `keep` characters of what it
+   * was sent and the new attempt streams on from there.
+   */
+  | { readonly type: 'reset'; readonly keep: number }
   | { readonly type: 'knowledge'; readonly percent: number }
   | {
       readonly type: 'activity';
@@ -646,6 +652,8 @@ export async function runAgentTurn(
   const proposed: AgentProposedStep[] = [];
   const said: string[] = [];
   let spentMilli = 0n;
+  // Characters of answer streamed to the page so far (see the `reset` event).
+  let streamed = 0;
 
   const stopped = async () =>
     deps.signal.aborted || (await deps.run((copilot) => copilot.agentStopped(input)));
@@ -690,6 +698,7 @@ export async function runAgentTurn(
       conversation.splice(0, conversation.length, ...fitted.parts.conversation);
       estimate = estimatePrompt(parts);
     }
+    const roundStart = streamed;
     const result: AiGatewayResult = await deps.gateway.execute({
       workspaceId: input.workspaceId,
       userId: input.authorization.userId,
@@ -703,7 +712,19 @@ export async function runAgentTurn(
         conversation: [...parts.conversation],
         ...(last ? {} : { tools: specs }),
       },
-      onDelta: (text) => deps.emit({ type: 'delta', text }),
+      onDelta: (text) => {
+        streamed += text.length;
+        deps.emit({ type: 'delta', text });
+      },
+      // A retry starts its answer again: the page drops what the failed
+      // attempt streamed, so no text is ever shown twice.
+      onDeltaReset: () => {
+        streamed = roundStart;
+        deps.emit({ type: 'reset', keep: roundStart });
+      },
+      // A reply stopped at the output limit is kept to its last full sentence,
+      // saved and charged normally (owner, 2026-11-29), never lost.
+      acceptTruncatedText: true,
       signal: deps.signal,
       // One charge per message: a step that only asked for tools is free.
       chargeWhen: (output) => !(output.kind === 'text' && (output.toolCalls?.length ?? 0) > 0),
@@ -724,17 +745,12 @@ export async function runAgentTurn(
     }
 
     const output = result.output;
-    if (output.text.trim() !== '') said.push(output.text.trim());
+    const text = output.truncated ? lastFullSentence(output.text) : output.text.trim();
+    if (text !== '') said.push(text);
     const calls = output.toolCalls ?? [];
     if (calls.length === 0) {
       const answer = said.join('\n\n');
-      const finished = await deps.run((copilot) =>
-        copilot.finishAgentTurn(input, prepared, {
-          text: answer,
-          aiRequestId: result.requestId,
-          worked: activity,
-        }),
-      );
+      const finished = await saveAnswer(answer, result.requestId, result.creditsChargedMilli);
       // D8 — named from retrieval, never the model; only when nothing was made.
       const madeSomething =
         proposed.length > 0 ||
@@ -794,6 +810,44 @@ export async function runAgentTurn(
   }
   await deps.run((copilot) => copilot.markAgentTurn(input, 'failed'));
   throw copilotGenerationFailed(null);
+
+  /**
+   * Save the answer. 2026-11-29 (owner) — the answer was charged before it is
+   * saved (H-3: validate, settle, then write); when the write fails, the
+   * charge is REFUNDED and the refund audited, and the page is told so.
+   */
+  async function saveAnswer(
+    answer: string,
+    aiRequestId: string,
+    chargedMilli: bigint,
+  ): Promise<{ readonly messageId: string | null }> {
+    try {
+      return await deps.run((copilot) =>
+        copilot.finishAgentTurn(input, prepared, { text: answer, aiRequestId, worked: activity }),
+      );
+    } catch (failure: unknown) {
+      let refunded = false;
+      if (chargedMilli > 0n) {
+        try {
+          const refundedMilli = await deps.gateway.refundCharge({
+            workspaceId: input.workspaceId,
+            requestId: aiRequestId,
+            reason: 'copilot: answer not saved',
+          });
+          refunded = refundedMilli > 0n;
+          if (refunded) {
+            await deps.run((copilot) =>
+              copilot.auditAnswerRefund(input, { aiRequestId, refundedMilli }),
+            );
+          }
+        } catch {
+          // The refund is idempotent; the next attempt (or support) repeats it.
+        }
+      }
+      await deps.run((copilot) => copilot.markAgentTurn(input, 'failed')).catch(() => undefined);
+      throw Object.assign(copilotAnswerNotSaved(refunded), { cause: failure });
+    }
+  }
 
   async function runCall(call: ToolCallRequest, aiRequestId: string): Promise<string> {
     const tool = findAgentTool(call.name);
