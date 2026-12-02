@@ -4001,6 +4001,7 @@ export const en = {
   'creative.result': 'Result',
   'creative.resultEmpty': 'Nothing generated yet. Write a description and choose a format.',
   'creative.saved': 'The image is saved in the media library.',
+  'creative.enlarge': 'View the image larger',
   'creative.openInLibrary': 'Open in the library',
   'creative.useInContent': 'Use it in a post',
   'creative.regenerate': 'Generate another',

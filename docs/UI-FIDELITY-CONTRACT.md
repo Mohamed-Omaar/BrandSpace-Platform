@@ -1,3 +1,13 @@
+### 6.3.88 The Image Studio's result, seen larger (owner, 2026-12-02)
+
+An APPROVED DESIGN-SYSTEM EXTENSION (§4.2): the prototype draws no larger view. A press on the
+generated image (a real button, so the keyboard reaches it) opens the shared `Dialog` in its `wide`
+size: the image's name as the title, the picture fitted inside the dialog's height, and a purple
+Download button in the footer. Escape, the close button and the veil close it; focus stays inside
+while open and returns to the picture; in Arabic it reads right to left. No new colour, font, shadow or
+interaction model. "You can leave this page; …" now has its own line under "Generating… 0:07", in the
+Image Studio and in a post's media drawer.
+
 # The UI Fidelity Contract
 
 > **الملخص بالعربية**

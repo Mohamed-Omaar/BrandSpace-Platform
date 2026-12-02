@@ -572,6 +572,7 @@ export function Dialog({
   footer,
   children,
   testId,
+  wide = false,
 }: {
   readonly open: boolean;
   readonly onClose: () => void;
@@ -581,6 +582,8 @@ export function Dialog({
   readonly footer?: ReactNode;
   readonly children?: ReactNode;
   readonly testId?: string | undefined;
+  /** Owner, 2026-12-02 — a picture seen larger: the dialog takes the width it needs. */
+  readonly wide?: boolean;
 }) {
   const titleId = useId();
   const descriptionId = useId();
@@ -608,6 +611,7 @@ export function Dialog({
         tabIndex={-1}
         // MO6: the dialog fades, grows from .98 and rises 8 px.
         className="bs-dialog bs-dialog-in"
+        data-size={wide ? 'wide' : undefined}
       >
         <div className="bs-dialog-head">
           <h2 id={titleId} className="bs-dialog-title">
