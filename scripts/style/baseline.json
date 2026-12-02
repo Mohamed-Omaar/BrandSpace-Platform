@@ -470,7 +470,7 @@
     },
     "packages/ui/src/copilot-shell.tsx": {
       "baked-token": 2,
-      "inline-style": 62
+      "inline-style": 61
     },
     "packages/ui/src/customer-shell.tsx": {
       "inline-style": 13
