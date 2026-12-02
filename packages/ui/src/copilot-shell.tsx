@@ -875,6 +875,10 @@ export function CopilotBody({
             data-testid="copilot-suggestions"
             className="bs-cpb-chips"
             ref={chipRow}
+            // It scrolls sideways with no bar: the keyboard must reach it even
+            // while its chips are disabled (WCAG 2.1.1, axe
+            // `scrollable-region-focusable`), as the conversation does.
+            tabIndex={0}
           >
             {suggestions.map((suggestion) => (
               <button
