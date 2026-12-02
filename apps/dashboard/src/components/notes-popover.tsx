@@ -72,6 +72,9 @@ export function NotesPopover({
     <span className="bsp-ntf-wrap" ref={wrapRef}>
       <span
         onClickCapture={intercept}
+        // Its link opens an overlay, not a page: the layout shows no "page on
+        // its way" for a press inside (owner, 2026-12-02).
+        data-opens-overlay=""
         data-testid="notes-popover-trigger"
         style={{ display: 'contents' }}
       >

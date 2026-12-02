@@ -861,6 +861,10 @@ export function CustomerFrameHost({
       const anchor = target?.closest<HTMLAnchorElement>('a[href]');
       if (!anchor || (anchor.target && anchor.target !== '_self')) return;
       if (anchor.hasAttribute('download')) return;
+      // A link that opens an overlay instead (Notes, Notifications, the
+      // Copilot panel: their own handlers cancel the navigation) is not a
+      // page on its way (owner, 2026-12-02).
+      if (anchor.closest('[data-opens-overlay]')) return;
       const url = new URL(anchor.href, window.location.href);
       if (url.origin !== window.location.origin) return;
       if (url.pathname === window.location.pathname) return;

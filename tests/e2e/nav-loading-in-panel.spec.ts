@@ -93,3 +93,48 @@ for (const locale of ['en', 'ar'] as const) {
     await pressAndMeasure(page, 'nav-calendar', panel, rail, locale);
   });
 }
+
+/*
+ * Owner, 2026-12-02 (CI on #136): Notes, Notifications and the Copilot are
+ * links that open an overlay instead of a page. Their press is not a page on
+ * its way: no loading panel, and the page (with the overlay in it) stays.
+ */
+for (const locale of ['en', 'ar'] as const) {
+  test(`a top-bar link that opens an overlay shows no loading panel (${locale})`, async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(isMobile === true, 'the top bar is the desktop’s; the phone layout is post-launch');
+    test.setTimeout(90_000);
+    await signIn(page, locale);
+    await page.goto(`${DASHBOARD_BASE_URL}/${locale}/overview`);
+    await page.reload();
+    await expect(page.getByTestId('heading')).toBeVisible();
+    // One page change first: from then on the layout holds the frame and
+    // would draw a loading panel (the CI failure came after Approvals).
+    await page.getByTestId('nav-calendar').click();
+    await page.waitForURL(new RegExp(`/${locale}/calendar$`));
+    await expect(page.getByTestId('heading')).toBeVisible();
+    const page0 = page.locator('.bs-panel.bsp-main:not(.bsp-loading-panel)').first();
+
+    for (const [trigger, overlay] of [
+      ['topbar-notes', 'notes-popover'],
+      ['topbar-notifications', 'notifications-feed'],
+      ['topbar-copilot', 'copilot-drawer'],
+    ] as const) {
+      await page.getByTestId(trigger).click();
+      await expect(page.getByTestId(overlay)).toBeVisible();
+      // Sampled, never retried: a page on its way would show after 150 ms and
+      // give up only after 10 s, so a retrying assertion would wait it out.
+      for (let sample = 0; sample < 10; sample += 1) {
+        await page.waitForTimeout(100);
+        expect(await page.getByTestId('page-loading').count()).toBe(0);
+        expect(await page0.isVisible()).toBe(true);
+      }
+      await expect(page.getByTestId(overlay)).toBeVisible();
+      await expect(page).toHaveURL(new RegExp(`/${locale}/calendar$`));
+      await page.keyboard.press('Escape');
+      await expect(page.getByTestId(overlay)).toBeHidden();
+    }
+  });
+}
