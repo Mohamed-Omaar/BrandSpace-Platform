@@ -1249,11 +1249,10 @@ export function CustomerShell({
  * this in the panel's place until the page arrives, so a click answers at
  * once instead of leaving the old page up. It is the panel's own geometry —
  * the header row, then cards — drawn as skeletons with the shared progress
- * line ("Loading…", and how long so far), so nothing jumps when the page
- * comes. The rail stays as it is.
+ * line ("Loading…", with no clock: owner 2026-12-02), so nothing jumps when
+ * the page comes. The rail stays as it is.
  */
 export function CustomerPageLoading({ label }: { readonly label: string }) {
-  const [since] = useState(() => Date.now());
   return (
     <div
       className="bs-panel bsp-main bsp-loading-panel"
@@ -1267,7 +1266,7 @@ export function CustomerPageLoading({ label }: { readonly label: string }) {
       </header>
       <main className="bsp-scroll">
         <div className="bsp-page bsp-loading-page">
-          <WorkingStatus label={label} since={since} testId="page-loading-status" />
+          <WorkingStatus label={label} testId="page-loading-status" />
           {[0, 1, 2].map((card) => (
             <section key={card} className="bsp-card bsp-loading-card">
               <SkeletonLines lines={3} />
