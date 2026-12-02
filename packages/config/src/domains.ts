@@ -1475,6 +1475,19 @@ const brandBrainSchema = z.object({
     })
     .default({}),
 
+  /*
+   * OWNER, 2026-12-02 (D-619) — READING THE BRAND'S OWN WEBSITE. Only the
+   * number of pages is a setting, and it can never pass 10. The reader's
+   * safety limits (10 s and 2 MB a page, 3 redirects, https and public
+   * addresses only, robots.txt) stay in code: they are bounds, not choices.
+   */
+  website: z
+    .object({
+      /** Pages read per website read, the home page included. */
+      maxPages: z.number().int().min(1).max(10).default(6),
+    })
+    .default({}),
+
   knowledge: z
     .object({
       /** How long an ACTIVE item stays fresh before it is marked STALE. */

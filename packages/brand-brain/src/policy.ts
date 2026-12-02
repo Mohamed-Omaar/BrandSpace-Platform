@@ -59,6 +59,8 @@ export interface BrandBrainPolicy {
   readonly chat: ChatPolicy;
   readonly review: ReviewPolicy;
   readonly questions: QuestionsPolicy;
+  /** D-619 — pages per website read, the home page included (1–10). */
+  readonly website: { readonly maxPages: number };
   /** An ingestion job older than this is stuck, and the sweep reconciles it. */
   readonly stuckAfterSeconds: number;
 }
@@ -91,6 +93,7 @@ export function brandBrainPolicyFrom(document: BrandBrainConfig): BrandBrainPoli
       timeoutMs: document.extraction.timeoutMs,
     },
     staleness: { reviewIntervalDays: document.knowledge.reviewIntervalDays },
+    website: { maxPages: document.website.maxPages },
     chat: {
       retentionDays: document.chat.retentionDays,
       maxContextItems: document.chat.maxContextItems,

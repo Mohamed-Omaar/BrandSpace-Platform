@@ -279,6 +279,7 @@ export * from './profile';
 /* PR C (owner, 2026-11-14) — the one way a web page is read. */
 export {
   WEBSITE_EXTRA_PAGES,
+  WEBSITE_MAX_PAGES,
   WEB_READER_USER_AGENT,
   WEB_READ_MAX_BYTES,
   WEB_READ_MAX_REDIRECTS,
