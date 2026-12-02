@@ -190,16 +190,25 @@ describe('malware scanning quarantines by default', () => {
 describe('derivatives are bounded and honest about what is not built', () => {
   const policy = assetPolicyFrom(defaults).derivatives;
 
-  it('plans NOTHING today, because no encoder has been reviewed', () => {
+  it('plans for images of the four browser types only (owner, 2026-12-02, D-617)', () => {
     /*
-     * Stated as an assertion rather than left to be discovered. Re-encoding a
-     * PNG needs a decoder running on bytes a stranger uploaded, which is the
-     * review D-94 requires before a parser ships. None has been done, so the
-     * asset becomes READY with no derivative rather than stuck waiting for one.
+     * Was: "plans NOTHING today, because no encoder has been reviewed". The
+     * owner approved `sharp` in the worker for uploads (D-617): an IMAGE of a
+     * type a browser shows gets its derivatives; nothing else is ever decoded.
      */
-    expect(ENCODABLE_KINDS).toHaveLength(0);
-    expect(planDerivatives('IMAGE', policy)).toHaveLength(0);
-    expect(planDerivatives('DOCUMENT', policy)).toHaveLength(0);
+    expect(ENCODABLE_KINDS).toEqual(['IMAGE']);
+    for (const type of ['image/png', 'image/jpeg', 'image/webp', 'image/gif']) {
+      expect(planDerivatives('IMAGE', policy, type).map((plan) => plan.kind)).toEqual([
+        'THUMBNAIL',
+        'PREVIEW',
+      ]);
+    }
+    for (const type of ['image/svg+xml', 'image/tiff', 'application/pdf']) {
+      expect(planDerivatives('IMAGE', policy, type)).toHaveLength(0);
+    }
+    for (const kind of ['DOCUMENT', 'VIDEO', 'AUDIO', 'FONT'] as const) {
+      expect(planDerivatives(kind, policy, 'image/png')).toHaveLength(0);
+    }
   });
 
   it('the CEILING holds even if a kind becomes encodable', () => {

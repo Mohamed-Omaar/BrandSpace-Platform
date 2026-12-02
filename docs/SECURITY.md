@@ -657,6 +657,12 @@ AI burn, and an owner-visible abuse queue.
    application origin — so a malicious file cannot execute in the app's security context.
 7. Storage keys are workspace-prefixed; direct object access requires a signed, short-TTL URL.
 8. Per-plan storage quotas enforced at upload authorization time.
+9. **Thumbnails (D-617, owner 2026-12-02).** Only the worker decodes an uploaded image, with `sharp`
+   pinned to one exact version and covered by the dependency audit, and only after the virus scan has
+   cleared it and its signature was checked again. Only PNG, JPEG, WebP and GIF (never SVG); an image
+   whose header declares more pixels than `assets.derivatives.maxInputPixels` is refused before it is
+   decoded; the first frame of an animation only; a time limit. The thumbnail and preview are WebP with
+   no metadata (EXIF, GPS, XMP, IPTC). The original is kept as uploaded and served only as a download.
 
 ---
 

@@ -36,7 +36,8 @@
     "@brandspace/vault": "workspace:*",
     "@modelcontextprotocol/sdk": "1.32.1",
     "@prisma/adapter-pg": "^7.10.0",
-    "@prisma/client": "7.10.0"
+    "@prisma/client": "7.10.0",
+    "sharp": "0.35.5"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.13.0",

@@ -58,6 +58,8 @@ export interface DerivativePolicy {
   readonly previewMaxEdgePx: number;
   readonly maxPerAsset: number;
   readonly timeoutMs: number;
+  /** Owner, 2026-12-02 — an image with more pixels than this is never decoded. */
+  readonly maxInputPixels: number;
 }
 
 export interface ScanningPolicy {
@@ -117,6 +119,7 @@ export function assetPolicyFrom(document: AssetsConfig): AssetPolicy {
       previewMaxEdgePx: document.derivatives.previewMaxEdgePx,
       maxPerAsset: document.derivatives.maxPerAsset,
       timeoutMs: document.derivatives.timeoutMs,
+      maxInputPixels: document.derivatives.maxInputPixels,
     },
     scanning: {
       required: document.scanning.required,

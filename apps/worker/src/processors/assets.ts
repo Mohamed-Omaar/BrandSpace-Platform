@@ -8,6 +8,7 @@ import { withWorkspace, type TenantScopedClient } from '@brandspace/database';
 import { createObjectStore, type ObjectStore } from '@brandspace/storage';
 import { createLogger, currentEnvironment } from '@brandspace/shared';
 import type { ProcessAssetPayload } from '@brandspace/jobs';
+import { SharpDerivativeEncoder } from '../image-encoder';
 
 /**
  * Scan, inspect and derive one uploaded asset.
@@ -45,6 +46,8 @@ export async function processAssetJob(payload: ProcessAssetPayload): Promise<voi
       workspaceId: payload.workspaceId,
       store: objectStore(),
       policy,
+      // D-617: thumbnails are made here, in the worker, and nowhere else.
+      encoder: new SharpDerivativeEncoder(),
       scanner: createVirusScanner({
         appEnv: process.env['APP_ENV'] ?? 'development',
         policy: policy.scanning,
@@ -91,9 +94,11 @@ export async function processAssetJob(payload: ProcessAssetPayload): Promise<voi
     return;
   }
 
-  const result = await withWorkspace(payload.workspaceId, async (db) =>
-    service(db, policy).run(claimed),
-  );
+  // The scan and the thumbnails each have their own limit; the run's
+  // transaction outlives both (D-617).
+  const runFor = { timeoutMs: policy.scanning.timeoutMs + policy.derivatives.timeoutMs + 10_000 };
+  const run = (db: TenantScopedClient) => service(db, policy).run(claimed);
+  const result = await withWorkspace(payload.workspaceId, run, runFor);
 
   log.info('asset processed', {
     // Identifiers, statuses and counts. NO FILE NAME — a customer file name is
