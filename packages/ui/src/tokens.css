@@ -994,6 +994,83 @@ html:has(.bsp-frame),
   scrollbar-color: var(--bs-lit-141023-a2) transparent;
 }
 
+/*
+ * THE COPILOT CHAT'S SCROLLBARS (owner, 2026-12-02) — the Copilot page and its
+ * side panel only; every other scroll area keeps the rules above.
+ *
+ * The round 4 rule hands `scrollbar-width` / `scrollbar-color` to the whole
+ * frame, and `scrollbar-color` is inherited: Chrome and Edge then draw their
+ * own scrollbar, which on Windows has arrow buttons. In engines with the
+ * pseudo-elements, the conversation and the message box reset both to `auto`,
+ * so the thin, arrow-less bar already defined for them is drawn (the frame's
+ * prototype bar on the Copilot page, UI-1 in the side panel). Firefox has no
+ * pseudo-elements and keeps the frame's thin bar.
+ */
+@supports selector(::-webkit-scrollbar) {
+  .bs-cpb-log,
+  .bs-cpb-log *,
+  .bs-cpb-compose textarea {
+    scrollbar-width: auto;
+    scrollbar-color: auto;
+  }
+}
+
+/*
+ * The suggestion chips: one row, scrolled sideways with no visible bar, and a
+ * soft fade at an edge with more behind it (`data-fade`, set by `useChipRow`).
+ * The gradient runs from the row's start, which is the right in Arabic.
+ */
+.bs-cpb-chips {
+  --bs-cpb-fade-from: to right;
+  --bs-cpb-fade: var(--bs-space-lg);
+  display: flex;
+  flex-wrap: nowrap;
+  gap: var(--bs-space-xs);
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+}
+
+.bs-cpb-chips:dir(rtl) {
+  --bs-cpb-fade-from: to left;
+}
+
+.bs-cpb-chips::-webkit-scrollbar {
+  display: none;
+}
+
+.bs-cpb-chips > * {
+  flex: none;
+  white-space: nowrap;
+}
+
+.bs-cpb-chips[data-fade='end'] {
+  mask-image: linear-gradient(
+    var(--bs-cpb-fade-from),
+    currentColor calc(100% - var(--bs-cpb-fade)),
+    transparent
+  );
+}
+
+.bs-cpb-chips[data-fade='start'] {
+  mask-image: linear-gradient(
+    var(--bs-cpb-fade-from),
+    transparent,
+    currentColor var(--bs-cpb-fade)
+  );
+}
+
+.bs-cpb-chips[data-fade='both'] {
+  mask-image: linear-gradient(
+    var(--bs-cpb-fade-from),
+    transparent,
+    currentColor var(--bs-cpb-fade),
+    currentColor calc(100% - var(--bs-cpb-fade)),
+    transparent
+  );
+}
+
 /* The sidebar navigation scrolls without a visible bar — `.nav-scroll` in the
    demo, transcribed with BOTH of its rules. */
 .bs-nav-scroll {

@@ -8133,15 +8133,22 @@ img.bsp-pf-art {
 :is(.bsp-cp, .bsp-cpp) .bs-cpb-compose textarea {
   flex-grow: 1;
   min-inline-size: 0;
-  block-size: var(--bsp-px-41) !important;
+  /* Owner, 2026-12-02: one line to start, growing to five
+     (`useGrowingComposer` sets the height), and never a resize handle — the
+     field rule's `resize: vertical` used to win on specificity. */
+  block-size: var(--bs-cpb-grow, var(--bsp-px-41)) !important;
   min-block-size: 0 !important;
-  resize: none;
+  resize: none !important;
+  overflow-y: hidden;
   border: 1px solid var(--bs-field-edge-quiet) !important;
   background: var(--bs-lit-f5f5f7) !important;
   border-radius: calc(var(--bsp-px-12) * var(--bs-radius-scale)) !important;
   padding: var(--bsp-px-10) var(--bsp-px-12) !important;
   font-size: var(--bsp-fs-13-5) !important;
   line-height: 1.4 !important;
+}
+:is(.bsp-cp, .bsp-cpp) .bs-cpb-compose textarea[data-overflow] {
+  overflow-y: auto;
 }
 :is(.bsp-cp, .bsp-cpp) .bs-cpb-send {
   gap: var(--bsp-px-8) !important;

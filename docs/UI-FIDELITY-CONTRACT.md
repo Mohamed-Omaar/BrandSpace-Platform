@@ -2745,3 +2745,19 @@ cards drawn with the shared `Skeleton` lines, under the shared progress line (`W
 in the page's language). The rail stays exactly as it is. Nothing new is drawn: no new colour, font,
 shadow or interaction. The Overview hero's blobs move on the same clock and path as the prototype's; it
 repaints at most 30 times a second, and not at all off screen or in a hidden tab.
+
+### 6.3.87 The Copilot chat's scrollbars (owner, 2026-12-02)
+
+An owner decision (D-468 (a), D-615), for the Copilot page and its side panel only. The prototype's
+frame-wide `scrollbar-width: thin` stays everywhere else; in the chat it made Chrome and Edge on Windows
+draw their own bar, with arrow buttons. There:
+
+- the conversation, and anything scrolling inside it, draws the thin bar the design system already
+  defines (the frame's prototype bar on the page, UI-1 in the side panel): no arrows, a transparent
+  track, a quiet thumb that darkens on hover; Firefox keeps the frame's thin bar;
+- the message box starts at one line, grows to five, then scrolls with that bar; no bar before it
+  overflows, no resize handle;
+- the suggestion chips stay in one row that scrolls sideways with no visible bar, and fade at an edge
+  with more behind it (the start is the right in Arabic); a mouse wheel scrolls the row.
+
+Nothing new is drawn: no new colour, font, shadow or interaction.

@@ -209,3 +209,40 @@ describe('UI-1 · deliberately hidden scrollbars stay hidden', () => {
     expect(rule(brain, '.bb-chat-suggestions::-webkit-scrollbar')).toMatch(/display:\s*none/);
   });
 });
+
+describe('the Copilot chat scrollbars (owner, 2026-12-02)', () => {
+  it('the conversation and the message box hand Chrome and Edge back to the thin, arrow-less bar', () => {
+    // `scrollbar-color` is inherited from the frame's round 4 rule; reset to `auto`
+    // in engines with the pseudo-elements, so the bar defined by them is drawn,
+    // not the browser's own bar with arrows. Firefox keeps the frame's thin one.
+    expect(tokens).toMatch(
+      /@supports selector\(::-webkit-scrollbar\)\s*\{\s*\.bs-cpb-log,\s*\.bs-cpb-log \*,\s*\.bs-cpb-compose textarea\s*\{\s*scrollbar-width:\s*auto;\s*scrollbar-color:\s*auto;/,
+    );
+    // The bars they then draw have no arrow buttons.
+    expect(rule(tokens, '*::-webkit-scrollbar-button')).toMatch(/display:\s*none/);
+    expect(read('packages/ui/src/prototype.css')).toMatch(
+      /\.bsp-frame \*::-webkit-scrollbar-button\s*\{\s*display:\s*none;/,
+    );
+  });
+
+  it('the suggestion chips hide their bar in every engine', () => {
+    expect(rule(tokens, '.bs-cpb-chips')).toMatch(/scrollbar-width:\s*none/);
+    expect(rule(tokens, '.bs-cpb-chips')).toMatch(/flex-wrap:\s*nowrap/);
+    expect(rule(tokens, '.bs-cpb-chips::-webkit-scrollbar')).toMatch(/display:\s*none/);
+  });
+
+  it('the rest of the frame keeps its rule', () => {
+    expect(tokens).toMatch(
+      /html:has\(\.bsp-frame\),\s*\.bsp-frame,\s*\.bsp-frame \*\s*\{\s*scrollbar-width:\s*thin;/,
+    );
+  });
+
+  it('the message box has no resize handle and grows from one line', () => {
+    const prototype = read('packages/ui/src/prototype.css');
+    const box = rule(prototype, ':is(.bsp-cp, .bsp-cpp) .bs-cpb-compose textarea');
+    expect(box).toMatch(/resize:\s*none !important/);
+    expect(box).toMatch(/block-size:\s*var\(--bs-cpb-grow,/);
+    expect(box).toMatch(/overflow-y:\s*hidden/);
+    expect(read('packages/ui/src/copilot-shell.tsx')).toMatch(/rows=\{1\}/);
+  });
+});

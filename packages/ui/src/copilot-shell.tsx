@@ -441,6 +441,91 @@ function ChangePreview({
 /* ------------------------------------------------------------------ */
 
 /** The panel's inner content. Shared by the desktop aside and the mobile sheet. */
+/**
+ * COPILOT CHAT ONLY (owner, 2026-12-02) — THE MESSAGE BOX GROWS WITH WHAT IS
+ * TYPED. One line to start, up to five, then it scrolls; no bar until then
+ * (`data-overflow`), no resize handle. The height is handed to the stylesheet
+ * as `--bs-cpb-grow`, because the panel's rule pins `block-size` with
+ * `!important`.
+ */
+const COMPOSER_MAX_LINES = 5;
+
+function useGrowingComposer(value: string | undefined) {
+  const ref = useRef<HTMLTextAreaElement | null>(null);
+  const grow = useCallback(() => {
+    const box = ref.current;
+    if (!box) return;
+    const style = getComputedStyle(box);
+    const px = (name: string) => Number.parseFloat(style.getPropertyValue(name)) || 0;
+    const line = px('line-height') || px('font-size') * 1.4;
+    const edges = px('border-block-start-width') + px('border-block-end-width');
+    const padding = px('padding-block-start') + px('padding-block-end');
+    const most = Math.ceil(line * COMPOSER_MAX_LINES + padding + edges);
+    // Its natural height: measured with no height of its own.
+    box.style.setProperty('--bs-cpb-grow', '0px');
+    const wanted = Math.ceil(box.scrollHeight + edges);
+    box.style.setProperty('--bs-cpb-grow', `${Math.min(wanted, most)}px`);
+    box.toggleAttribute('data-overflow', wanted > most);
+  }, []);
+  useLayoutEffect(grow, [grow, value]);
+  useEffect(() => {
+    const box = ref.current;
+    if (!box || typeof ResizeObserver === 'undefined') return undefined;
+    // A narrower box wraps sooner: measure again when its width changes.
+    let width = box.clientWidth;
+    const observer = new ResizeObserver(() => {
+      if (box.clientWidth === width) return;
+      width = box.clientWidth;
+      grow();
+    });
+    observer.observe(box);
+    return () => observer.disconnect();
+  }, [grow]);
+  return ref;
+}
+
+/**
+ * COPILOT CHAT ONLY (owner, 2026-12-02) — THE SUGGESTION CHIPS IN ONE ROW,
+ * scrolled sideways with no visible bar, fading at an edge that has more
+ * behind it (`data-fade`: start, end or both; in Arabic the start is on the
+ * right). A mouse wheel scrolls the row sideways, since there is no bar to drag.
+ */
+function useChipRow(count: number) {
+  const ref = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const row = ref.current;
+    if (!row) return undefined;
+    const update = () => {
+      const room = row.scrollWidth - row.clientWidth;
+      // In right-to-left, `scrollLeft` runs from 0 down to -room.
+      const along = Math.abs(row.scrollLeft);
+      const before = room > 1 && along > 1;
+      const after = room > 1 && along < room - 1;
+      const fade = before && after ? 'both' : before ? 'start' : after ? 'end' : null;
+      if (fade) row.setAttribute('data-fade', fade);
+      else row.removeAttribute('data-fade');
+    };
+    const onWheel = (event: WheelEvent) => {
+      if (row.scrollWidth <= row.clientWidth) return;
+      if (Math.abs(event.deltaY) <= Math.abs(event.deltaX)) return;
+      event.preventDefault();
+      const rtl = getComputedStyle(row).direction === 'rtl';
+      row.scrollBy({ left: rtl ? -event.deltaY : event.deltaY });
+    };
+    update();
+    row.addEventListener('scroll', update, { passive: true });
+    row.addEventListener('wheel', onWheel, { passive: false });
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(update);
+    observer?.observe(row);
+    return () => {
+      row.removeEventListener('scroll', update);
+      row.removeEventListener('wheel', onWheel);
+      observer?.disconnect();
+    };
+  }, [count]);
+  return ref;
+}
+
 export function CopilotBody({
   labels,
   state,
@@ -517,6 +602,8 @@ export function CopilotBody({
   const promptId = useId();
   const live = composer !== undefined;
   const log = useStickToBottom(messages);
+  const promptRef = useGrowingComposer(composer?.value);
+  const chipRow = useChipRow(suggestions.length);
 
   return (
     <div
@@ -786,7 +873,8 @@ export function CopilotBody({
             role="group"
             aria-label={labels.suggestionsLabel}
             data-testid="copilot-suggestions"
-            style={{ display: 'flex', flexWrap: 'wrap', gap: spacingTokens.xs }}
+            className="bs-cpb-chips"
+            ref={chipRow}
           >
             {suggestions.map((suggestion) => (
               <button
@@ -880,7 +968,8 @@ export function CopilotBody({
             id={promptId}
             data-testid={composer?.inputTestId ?? 'copilot-prompt'}
             dir="auto"
-            rows={3}
+            rows={1}
+            ref={promptRef}
             disabled={live ? false : disabled}
             placeholder={labels.promptPlaceholder}
             aria-describedby={!live && disabled ? `${promptId}-notice` : undefined}
