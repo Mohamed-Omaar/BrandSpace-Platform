@@ -62,14 +62,19 @@ export function WorkingStatus({
   indicator = 'spinner',
 }: {
   readonly label: string;
-  /** `Date.now()` when the work started. */
-  readonly since: number;
+  /**
+   * `Date.now()` when the work started; the elapsed time is shown beside the
+   * label. Left out where a running clock says nothing useful (a page on its
+   * way, owner 2026-12-02): then there is no clock at all.
+   */
+  readonly since?: number | undefined;
   readonly testId?: string;
   /** PR 2 — the Copilot waits with the thinking dots; everything else spins. */
   readonly indicator?: 'spinner' | 'dots';
 }) {
-  const [now, setNow] = useState(since);
+  const [now, setNow] = useState(since ?? 0);
   useEffect(() => {
+    if (since === undefined) return undefined;
     setNow(Date.now());
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
@@ -78,9 +83,11 @@ export function WorkingStatus({
     <span className="bs-working" role="status" aria-live="polite" data-testid={testId}>
       {indicator === 'dots' ? <ThinkingDots testId={`${testId}-dots`} /> : <Spinner />}
       <span>{label}</span>
-      <span className="bs-working-time" data-testid={`${testId}-time`} aria-hidden="true">
-        {elapsedText(since, now)}
-      </span>
+      {since === undefined ? null : (
+        <span className="bs-working-time" data-testid={`${testId}-time`} aria-hidden="true">
+          {elapsedText(since, now)}
+        </span>
+      )}
     </span>
   );
 }

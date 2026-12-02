@@ -2755,3 +2755,8 @@ cards drawn with the shared `Skeleton` lines, under the shared progress line (`W
 in the page's language). The rail stays exactly as it is. Nothing new is drawn: no new colour, font,
 shadow or interaction. The Overview hero's blobs move on the same clock and path as the prototype's; it
 repaints at most 30 times a second, and not at all off screen or in a hidden tab.
+
+**Owner, 2026-12-02 (D-614):** the loading panel takes exactly the page panel's box, whether the page
+being left was the visit's first (its panel still inside its own shell's pass-through boxes) or a later
+one; it used to fall under the rail on the first press after a refresh. Its progress line carries no
+clock: "Loading…" only.

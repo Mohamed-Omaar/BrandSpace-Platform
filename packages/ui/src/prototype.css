@@ -14308,8 +14308,15 @@ select.bs-select.bsp-chevron {
 /*
  * B2 — A PAGE ON ITS WAY (`CustomerPageLoading`): the panel's own cards as
  * skeletons, in the old panel's place; the old panel is hidden, not removed.
+ *
+ * Owner, 2026-12-02: the old panel can also stand inside the page shell's own
+ * two pass-through boxes (`.bs-frame-pass`, `display: contents`) — the page
+ * loaded first, before the layout took the rail over. It was not hidden then,
+ * so the loading panel fell into a second grid row, under the rail and
+ * outside the content area. Both places are named.
  */
-.bs-shell[data-nav-away] > .bs-panel:not(.bsp-loading-panel) {
+.bs-shell[data-nav-away] > .bs-panel:not(.bsp-loading-panel),
+.bs-shell[data-nav-away] > .bs-frame-pass > .bs-frame-pass > .bs-panel:not(.bsp-loading-panel) {
   display: none;
 }
 .bsp-loading-page {
