@@ -2452,6 +2452,11 @@ html[dir='rtl'] input[type='week'] {
   box-shadow: var(--bs-shadow-overlay);
   padding: var(--bsp-rem-2);
 }
+/* Owner, 2026-12-02 — a picture seen larger (the Image Studio's result). */
+.bs-dialog[data-size='wide'] {
+  max-inline-size: var(--bsp-rem-96-25);
+  inline-size: auto;
+}
 .bs-dialog-head {
   display: flex;
   align-items: flex-start;

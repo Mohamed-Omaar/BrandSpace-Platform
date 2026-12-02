@@ -3897,6 +3897,7 @@ export const ar = {
   'creative.result': 'النتيجة',
   'creative.resultEmpty': 'لم تُنشئ صورة بعد. اكتب وصفًا واختر مقاسًا.',
   'creative.saved': 'حُفظت الصورة في مكتبة الوسائط.',
+  'creative.enlarge': 'عرض الصورة بحجم أكبر',
   'creative.openInLibrary': 'افتحها في المكتبة',
   'creative.useInContent': 'استخدمها في منشور',
   'creative.regenerate': 'أنشئ نسخة أخرى',

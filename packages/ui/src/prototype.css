@@ -6120,6 +6120,37 @@ span.bsp-cal-hol {
   font-size: var(--bsp-fs-12-5);
   color: var(--bs-lit-55555c);
 }
+/*
+ * Owner, 2026-12-02 — the result opens larger on a press, and "you can leave
+ * this page" has its own line under the progress line.
+ */
+.bsp-gen-open {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: zoom-in;
+}
+.bsp-gen-open > * {
+  width: 100%;
+  height: 100%;
+}
+.bsp-gen-open:focus-visible {
+  outline-offset: calc(-1 * var(--bsp-px-4));
+}
+.bsp-gen-lightbox {
+  display: block;
+  max-inline-size: 100%;
+  max-block-size: calc(var(--bs-dialog-max-block) - var(--bsp-rem-12));
+  margin-inline: auto;
+  object-fit: contain;
+  border-radius: calc(var(--bsp-px-14) * var(--bs-radius-scale));
+}
+.bsp-gen-leave,
+.bsp-st-leave {
+  display: block;
+  margin-block-start: var(--bsp-px-4);
+}
 .bsp-pill.bsp-gen-badge {
   position: absolute;
   top: var(--bsp-px-8);
