@@ -2761,3 +2761,18 @@ draw their own bar, with arrow buttons. There:
   with more behind it (the start is the right in Arabic); a mouse wheel scrolls the row.
 
 Nothing new is drawn: no new colour, font, shadow or interaction.
+
+**Owner, 2026-12-02 (D-614):** the loading panel takes exactly the page panel's box, whether the page
+being left was the visit's first (its panel still inside its own shell's pass-through boxes) or a later
+one; it used to fall under the rail on the first press after a refresh. Its progress line carries no
+clock: "Loading…" only.
+
+### 6.3.88 The Image Studio's result, seen larger (owner, 2026-12-02)
+
+An APPROVED DESIGN-SYSTEM EXTENSION (§4.2): the prototype draws no larger view. A press on the
+generated image (a real button, so the keyboard reaches it) opens the shared `Dialog` in its `wide`
+size: the image's name as the title, the picture fitted inside the dialog's height, and a purple
+Download button in the footer. Escape, the close button and the veil close it; focus stays inside
+while open and returns to the picture; in Arabic it reads right to left. No new colour, font, shadow or
+interaction model. "You can leave this page; …" now has its own line under "Generating… 0:07", in the
+Image Studio and in a post's media drawer.

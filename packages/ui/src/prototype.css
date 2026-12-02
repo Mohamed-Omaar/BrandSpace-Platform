@@ -6120,6 +6120,37 @@ span.bsp-cal-hol {
   font-size: var(--bsp-fs-12-5);
   color: var(--bs-lit-55555c);
 }
+/*
+ * Owner, 2026-12-02 — the result opens larger on a press, and "you can leave
+ * this page" has its own line under the progress line.
+ */
+.bsp-gen-open {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: zoom-in;
+}
+.bsp-gen-open > * {
+  width: 100%;
+  height: 100%;
+}
+.bsp-gen-open:focus-visible {
+  outline-offset: calc(-1 * var(--bsp-px-4));
+}
+.bsp-gen-lightbox {
+  display: block;
+  max-inline-size: 100%;
+  max-block-size: calc(var(--bs-dialog-max-block) - var(--bsp-rem-12));
+  margin-inline: auto;
+  object-fit: contain;
+  border-radius: calc(var(--bsp-px-14) * var(--bs-radius-scale));
+}
+.bsp-gen-leave,
+.bsp-st-leave {
+  display: block;
+  margin-block-start: var(--bsp-px-4);
+}
 .bsp-pill.bsp-gen-badge {
   position: absolute;
   top: var(--bsp-px-8);
@@ -14284,8 +14315,15 @@ select.bs-select.bsp-chevron {
 /*
  * B2 — A PAGE ON ITS WAY (`CustomerPageLoading`): the panel's own cards as
  * skeletons, in the old panel's place; the old panel is hidden, not removed.
+ *
+ * Owner, 2026-12-02: the old panel can also stand inside the page shell's own
+ * two pass-through boxes (`.bs-frame-pass`, `display: contents`) — the page
+ * loaded first, before the layout took the rail over. It was not hidden then,
+ * so the loading panel fell into a second grid row, under the rail and
+ * outside the content area. Both places are named.
  */
-.bs-shell[data-nav-away] > .bs-panel:not(.bsp-loading-panel) {
+.bs-shell[data-nav-away] > .bs-panel:not(.bsp-loading-panel),
+.bs-shell[data-nav-away] > .bs-frame-pass > .bs-frame-pass > .bs-panel:not(.bsp-loading-panel) {
   display: none;
 }
 .bsp-loading-page {

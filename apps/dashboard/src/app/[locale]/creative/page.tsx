@@ -169,6 +169,9 @@ export default async function CreativeStudioPage({
     generating: t('creative.generating'),
     // PR 1 (D-597) — the image is a background job.
     leaveOk: t('editor.media.leaveOkStudio'),
+    enlarge: t('creative.enlarge'),
+    download: t('assets.action.download'),
+    close: t('common.close'),
     stillWorking: t('editor.media.generateStale'),
     jobFailed: {
       generation_failed: t('creative.job.failed.generation_failed'),

@@ -2660,7 +2660,8 @@ export function DraftEditor({
                               since={pending.since}
                               label={t['editor.media.generating'] ?? ''}
                             />{' '}
-                            <span data-testid="media-generating-leave">
+                            {/* Owner, 2026-12-02: its own line, under the progress line. */}
+                            <span className="bsp-st-leave" data-testid="media-generating-leave">
                               {t['editor.media.leaveOk']}
                             </span>
                           </>
