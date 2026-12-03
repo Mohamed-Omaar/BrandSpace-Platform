@@ -2776,3 +2776,12 @@ Download button in the footer. Escape, the close button and the veil close it; f
 while open and returns to the picture; in Arabic it reads right to left. No new colour, font, shadow or
 interaction model. "You can leave this page; …" now has its own line under "Generating… 0:07", in the
 Image Studio and in a post's media drawer.
+
+### 6.3.89 The setup wizard reads the website (owner, 2026-12-02)
+
+A port of the prototype's own tile (`Auth.dc.html` lines 147–150), no longer post-launch (D-618): the
+teach step's two sources side by side, "Read my website" with the site's address under it, and "Upload
+files". It uses the prototype's tile (`.bsp-wz-tile`) and the Brand Brain's own website read, back to
+the same step; while it reads, the tile says "Reading the website…". A brand with no website shows the
+same tile with a link to the Brand step. Whatever the site proposes waits in the step's review list; it
+is never saved without review. The prototype's Egyptian wording is not ported (D-474).
