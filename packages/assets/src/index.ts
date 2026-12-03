@@ -44,6 +44,10 @@ export {
 export {
   canPreviewWithoutDerivative,
   ENCODABLE_KINDS,
+  ENCODABLE_MIME_TYPES,
+  DerivativeRefusedError,
+  type DerivativeEncoder,
+  type EncodedDerivative,
   INLINE_PREVIEW_MAX_BYTES,
   planDerivatives,
   type PlannedDerivative,
@@ -80,7 +84,11 @@ export {
   type AssetVersionServiceOptions,
   type VersionCompensationFailure,
 } from './versions';
-export { AssetDownloadService, type AssetDownloadServiceOptions } from './download';
+export {
+  AssetDownloadService,
+  type AssetDownloadServiceOptions,
+  type LoadedDerivative,
+} from './download';
 export {
   AssetMaintenanceService,
   findUnclaimedAssetJobs,

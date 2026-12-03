@@ -390,6 +390,9 @@ importers:
       ioredis:
         specifier: 5.11.1
         version: 5.11.1
+      sharp:
+        specifier: 0.35.5
+        version: 0.35.5(@types/node@22.20.1)
       tsx:
         specifier: 4.23.13
         version: 4.23.13
@@ -1090,6 +1093,9 @@ importers:
       '@prisma/client':
         specifier: 7.10.0
         version: 7.10.0(prisma@7.10.0(@types/react-dom@19.2.5(@types/react@19.2.18))(@types/react@19.2.18)(react-dom@19.2.8(react@19.2.8))(react@19.2.8)(typescript@5.9.3))(typescript@5.9.3)
+      sharp:
+        specifier: 0.35.5
+        version: 0.35.5(@types/node@22.20.1)
     devDependencies:
       '@axe-core/playwright':
         specifier: 4.13.0
@@ -1115,9 +1121,6 @@ importers:
       pg:
         specifier: 8.23.0
         version: 8.23.0
-      sharp:
-        specifier: 0.35.5
-        version: 0.35.5(@types/node@22.20.1)
       typescript:
         specifier: 5.9.3
         version: 5.9.3

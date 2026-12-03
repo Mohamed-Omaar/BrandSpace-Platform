@@ -96,15 +96,15 @@ activate, audit (D-312). Secrets are never configuration values; they appear her
 
 ## Uploads — `assets` (Simple: **Uploads**)
 
-| Setting                                                                        | What it does                                                | Simple before  | Simple now             | Owner? |
-| ------------------------------------------------------------------------------ | ----------------------------------------------------------- | -------------- | ---------------------- | ------ |
-| `upload.allowedMimeTypes.*`                                                    | File types accepted per kind.                               | —              | edit                   | safe   |
-| `upload.maxFileBytes.*`                                                        | Largest file per kind.                                      | —              | edit (in MB)           | safe   |
-| `scanning.provider`                                                            | Malware scanner: none, Scanii (or the development scanner). | readiness only | edit (with disclaimer) | safe   |
-| `scanning.required`                                                            | Files must pass the scan before use.                        | —              | edit                   | safe   |
-| `scanning.scanii.endpoint`                                                     | The scanner's web address.                                  | —              | edit                   | safe   |
-| `upload.maxAssetsPerBrand`, `maxTagsPerAsset`                                  | Per-brand and per-file ceilings.                            | —              | shown                  | risky  |
-| `versions`, `derivatives`, `processing`, `download`, `retention`, `brandFonts` | File versions, previews, processing, link lifetimes, purge. | —              | shown (some)           | risky  |
+| Setting                                                                        | What it does                                                                                                                                      | Simple before  | Simple now             | Owner? |
+| ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- | -------------- | ---------------------- | ------ |
+| `upload.allowedMimeTypes.*`                                                    | File types accepted per kind.                                                                                                                     | —              | edit                   | safe   |
+| `upload.maxFileBytes.*`                                                        | Largest file per kind.                                                                                                                            | —              | edit (in MB)           | safe   |
+| `scanning.provider`                                                            | Malware scanner: none, Scanii (or the development scanner).                                                                                       | readiness only | edit (with disclaimer) | safe   |
+| `scanning.required`                                                            | Files must pass the scan before use.                                                                                                              | —              | edit                   | safe   |
+| `scanning.scanii.endpoint`                                                     | The scanner's web address.                                                                                                                        | —              | edit                   | safe   |
+| `upload.maxAssetsPerBrand`, `maxTagsPerAsset`                                  | Per-brand and per-file ceilings.                                                                                                                  | —              | shown                  | risky  |
+| `versions`, `derivatives`, `processing`, `download`, `retention`, `brandFonts` | File versions, previews (thumbnails made in the worker; `derivatives.maxInputPixels` is the pixel cap, D-617), processing, link lifetimes, purge. | —              | shown (some)           | risky  |
 
 ## Email — `integrations.email` (Simple: **Email**)
 

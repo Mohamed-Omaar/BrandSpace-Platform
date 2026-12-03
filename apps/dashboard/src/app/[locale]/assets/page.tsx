@@ -305,13 +305,21 @@ export default async function AssetsPage({
        * (docs/SECURITY.md §11.6-11.7).
        */
       const download = await services.download();
+      // D-617 — one query for the page's thumbnails; a tile shows its
+      // thumbnail when it has one, its own small file otherwise.
+      const thumbnails = await download.derivativesFor(
+        page.items.map((asset) => asset.id),
+        'THUMBNAIL',
+      );
       const cards: AssetCardData[] = await Promise.all(
         page.items.map(async (asset) => {
           const selectable = isSelectable(asset);
+          const thumbnail = thumbnails.get(asset.id) ?? null;
           // B1 — from the row already loaded: no second read per tile.
           const grant =
-            selectable && canPreviewWithoutDerivative(asset.mimeType, asset.sizeBytes)
-              ? (download.inlineGrantForLoaded(asset, actor)?.token ?? null)
+            selectable &&
+            (thumbnail !== null || canPreviewWithoutDerivative(asset.mimeType, asset.sizeBytes))
+              ? (download.inlineGrantForLoaded(asset, actor, thumbnail)?.token ?? null)
               : null;
           return {
             id: asset.id,
@@ -389,14 +397,23 @@ export default async function AssetsPage({
               createdAt: selected.createdAt.toISOString(),
               failureReason: selected.failureReason,
               selectable: isSelectable(selected),
-              previewToken:
-                isSelectable(selected) &&
-                canPreviewWithoutDerivative(selected.mimeType, selected.sizeBytes)
+              previewToken: !isSelectable(selected)
+                ? null
+                : canPreviewWithoutDerivative(selected.mimeType, selected.sizeBytes)
                   ? await download
                       .grantFor({ assetId: selected.id, actor, disposition: 'inline' })
                       .then((issued) => issued.grant.token)
                       .catch(() => null)
-                  : null,
+                  : // D-617 — too large to send as it is: its preview, when it has one.
+                    await download
+                      .derivativesFor([selected.id], 'PREVIEW')
+                      .then((found) => {
+                        const preview = found.get(selected.id);
+                        return preview
+                          ? (download.inlineGrantForLoaded(selected, actor, preview)?.token ?? null)
+                          : null;
+                      })
+                      .catch(() => null),
               downloadToken: isSelectable(selected)
                 ? await download
                     .grantFor({ assetId: selected.id, actor, disposition: 'attachment' })

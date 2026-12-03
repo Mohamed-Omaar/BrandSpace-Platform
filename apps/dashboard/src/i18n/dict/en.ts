@@ -4340,7 +4340,10 @@ export const en = {
   'setup.wz.brand.inSettings':
     'The brand’s name, logo and colours are changed in Settings → Brands.',
   'setup.wz.teach.title': 'Teach Brandspace your brand',
-  'setup.wz.teach.body': 'Upload files, then check what we understood before it is saved.',
+  'setup.wz.teach.body':
+    'Read your website or upload files, then check what we understood before it is saved.',
+  'setup.wz.teach.site': 'Read my website',
+  'setup.wz.teach.siteMissing': 'Add your website on the Brand step to read it.',
   'setup.wz.teach.upload': 'Upload files',
   'setup.wz.teach.understood': 'We understood {count} things · review them',
   'setup.wz.teach.understood.one': 'We understood one thing · review it',
