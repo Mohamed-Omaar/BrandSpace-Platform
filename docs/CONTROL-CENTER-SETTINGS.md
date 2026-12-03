@@ -117,17 +117,18 @@ activate, audit (D-312). Secrets are never configuration values; they appear her
 
 ## Content — `onboarding.industries`, `content` (Simple: **Content**)
 
-| Setting                                                        | What it does                                     | Simple before | Simple now                 | Owner?                   |
-| -------------------------------------------------------------- | ------------------------------------------------ | ------------- | -------------------------- | ------------------------ |
-| `onboarding.industries`                                        | The industries customers choose from.            | —             | edit (add, rename, remove) | safe                     |
-| `content.calendar.suggestedTimes`                              | "Suggested time" per country.                    | —             | edit (add, edit, remove)   | safe                     |
-| `content.platforms[].recommendedHashtags`                      | The hashtag range the Studio recommends.         | —             | edit                       | safe                     |
-| `content.platforms[].safeZones`                                | Where a channel's buttons cover a story/reel.    | —             | edit                       | safe                     |
-| `content.dialects`                                             | Writing styles offered.                          | —             | shown                      | risky                    |
-| `content.calendar` (horizon, slots, week start, approval gate) | Calendar limits and the approval gate.           | —             | shown                      | risky                    |
-| `content.calendar.holidays`, `observances`                     | Public holidays and industry occasions.          | —             | shown (counts)             | safe (not yet in Simple) |
-| `content.generation`, `retention`, `approvals`, `learning`     | AI generation, retention and learning mechanics. | —             | —                          | risky                    |
-| `brand-brain.questions.offersSets`                             | The question sets industries point at.           | —             | shown                      | risky                    |
+| Setting                                                        | What it does                                                                                                                                        | Simple before | Simple now                      | Owner?                   |
+| -------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | ------------- | ------------------------------- | ------------------------ |
+| `onboarding.industries`                                        | The industries customers choose from.                                                                                                               | —             | edit (add, rename, remove)      | safe                     |
+| `content.calendar.suggestedTimes`                              | "Suggested time" per country.                                                                                                                       | —             | edit (add, edit, remove)        | safe                     |
+| `content.platforms[].recommendedHashtags`                      | The hashtag range the Studio recommends.                                                                                                            | —             | edit                            | safe                     |
+| `content.platforms[].safeZones`                                | Where a channel's buttons cover a story/reel.                                                                                                       | —             | edit                            | safe                     |
+| `content.dialects`                                             | Writing styles offered.                                                                                                                             | —             | shown                           | risky                    |
+| `content.calendar` (horizon, slots, week start, approval gate) | Calendar limits and the approval gate.                                                                                                              | —             | shown                           | risky                    |
+| `content.calendar.holidays`, `observances`                     | Public holidays and industry occasions.                                                                                                             | —             | shown (counts)                  | safe (not yet in Simple) |
+| `content.generation`, `retention`, `approvals`, `learning`     | AI generation, retention and learning mechanics.                                                                                                    | —             | —                               | risky                    |
+| `brand-brain.questions.offersSets`                             | The question sets industries point at.                                                                                                              | —             | shown                           | risky                    |
+| `brand-brain.website.maxPages`                                 | Pages read per website read, the home page included: 1 to 10, default 6 (D-619). The reader's time, size, redirect and address limits stay in code. | —             | shown (Uploads, developer list) | safe                     |
 
 ## Legal pages — `onboarding.legalDocuments` (Simple: **Legal pages**)
 

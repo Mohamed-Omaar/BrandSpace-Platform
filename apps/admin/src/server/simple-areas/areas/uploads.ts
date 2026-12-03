@@ -88,6 +88,8 @@ const kinds: CollectionSpec = {
   id: 'kinds',
   title: 'up.k.title',
   domains: ['assets'],
+  // Read only, for the developer list: pages per website read (D-619).
+  reads: ['brand-brain'],
   fields: (docs, _ctx, _mode, itemKey) => kindFields(docs, itemKey ?? 'image'),
   keyOf: (_values, _mode, itemKey) => itemKey ?? '',
   items: (docs, ctx): readonly ItemView[] =>
@@ -305,6 +307,10 @@ export const uploadsArea: AreaSpec = {
       label: 'up.d.previews',
       value: (docs, ctx) =>
         amount(ctx, rec(docs.assets?.['derivatives'])['thumbnailMaxEdgePx'], 'u.pixels'),
+    },
+    {
+      label: 'up.d.websitePages',
+      value: (docs) => String(num(rec(docs['brand-brain']?.['website'])['maxPages']) ?? 6),
     },
     {
       label: 'up.d.retention',

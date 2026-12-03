@@ -457,6 +457,12 @@ export class WebReader {
 // ---------------------------------------------------------------------------
 
 export const WEBSITE_EXTRA_PAGES = 5;
+/**
+ * D-619 — THE CEILING the setting can never pass: ten pages in all, the home
+ * page included. Enforced here as well as in the schema, so a caller that
+ * hands in a larger number still reads at most ten.
+ */
+export const WEBSITE_MAX_PAGES = 10;
 const WEBSITE_TOTAL_MS = 45_000;
 const NOT_A_PAGE = /\.(pdf|jpe?g|png|gif|webp|svg|zip|mp4|mp3|docx?|xlsx?|pptx?)(\?|$)/i;
 const PREFERRED =
@@ -498,7 +504,10 @@ export async function readWebsite(
   const ordered = [
     ...candidates.filter((link) => PREFERRED.test(decodeURI(link))),
     ...candidates.filter((link) => !PREFERRED.test(decodeURI(link))),
-  ].slice(0, options.extraPages ?? WEBSITE_EXTRA_PAGES);
+  ].slice(
+    0,
+    Math.max(0, Math.min(options.extraPages ?? WEBSITE_EXTRA_PAGES, WEBSITE_MAX_PAGES - 1)),
+  );
   const pages: WebPage[] = [first];
   let skipped = 0;
   for (const link of ordered) {

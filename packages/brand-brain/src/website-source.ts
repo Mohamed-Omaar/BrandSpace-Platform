@@ -40,8 +40,14 @@ export async function readWebsiteIntoSource(input: {
   readonly actorUserId: string;
   readonly actorBrandScope: readonly string[];
   readonly receive: (upload: UploadInput) => Promise<ReceiveResult>;
+  /** D-619 — the configured pages per read, the home page included (1–10). */
+  readonly maxPages?: number;
 }): Promise<{ readonly reading: WebsiteReading; readonly received: ReceiveResult }> {
-  const reading = await readWebsite(input.reader, input.home);
+  const reading = await readWebsite(
+    input.reader,
+    input.home,
+    input.maxPages === undefined ? {} : { extraPages: input.maxPages - 1 },
+  );
   const host = new URL(reading.home).hostname.replace(/^www\./, '');
   const bytes = new TextEncoder().encode(websiteDocument(reading));
   const checksum = await checksumOf(bytes);

@@ -52,6 +52,8 @@ describe('the configuration document is mapped completely', () => {
         maxContextChunks: 14,
         maxContextChars: 1500,
       },
+      // D-619 — pages per website read.
+      website: { maxPages: 7 },
     });
 
     expect(brandBrainPolicyFrom(document)).toEqual({
@@ -86,6 +88,7 @@ describe('the configuration document is mapped completely', () => {
       // the same document — the schema defaults here, since this one sets none.
       review: { highMilli: 850, mediumMilli: 700, confidentAcceptMilli: 850 },
       questions: document.questions,
+      website: { maxPages: 7 },
       stuckAfterSeconds: 444,
     });
   });
