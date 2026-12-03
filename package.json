@@ -33,6 +33,7 @@
     "test:isolation": "vitest run --project isolation",
     "test:unit": "vitest run --project unit",
     "gate:isolation": "tsx scripts/isolation-gate.ts",
+    "deps:audit": "tsx scripts/deps/audit.ts",
     "staging:preflight": "tsx scripts/staging-preflight.ts",
     "storage:recompute": "tsx scripts/recompute-storage-usage.ts",
     "verify": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm gate:isolation && pnpm test",

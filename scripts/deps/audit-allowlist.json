@@ -1,0 +1,32 @@
+[
+  {
+    "id": "GHSA-ghv9-86vm-4v8m",
+    "package": "cross-spawn",
+    "reason": "Command injection when spawning batch files on Windows only. Reached through @modelcontextprotocol/sdk in the API, which runs on Linux and spawns no batch files (D-613). Remove when the SDK depends on cross-spawn >= 7.1.0.",
+    "reviewBy": "2027-03-01"
+  },
+  {
+    "id": "GHSA-mrhx-c7xc-m3w5",
+    "package": "zod",
+    "reason": "Memory use on oversized constrained collections, fixed only in zod 4.x. The API's request bodies are bounded by Fastify's 1 MiB default body limit (D-613). The fix is a zod v3 to v4 migration, its own change.",
+    "reviewBy": "2027-03-01"
+  },
+  {
+    "id": "GHSA-3f6p-5ww8-9rcr",
+    "package": "mysql2",
+    "reason": "Reached only through the Prisma CLI package (@prisma/client > prisma > mysql2), not the runtime query path; the database is PostgreSQL, never MySQL (D-613). Follows Prisma's release.",
+    "reviewBy": "2027-03-01"
+  },
+  {
+    "id": "GHSA-ggr8-5vv4-36mx",
+    "package": "deepmerge-ts",
+    "reason": "Reached only through the Prisma CLI's config loader (prisma > @prisma/config), which merges our own trusted config, never customer input (D-613). Follows Prisma's release.",
+    "reviewBy": "2027-03-01"
+  },
+  {
+    "id": "GHSA-7589-6fvf-x4pw",
+    "package": "effect",
+    "reason": "ReDoS in Schema.TemplateLiteral, reached only through the Prisma CLI's config loader (prisma > @prisma/config) on our own config, never customer input (D-613). Follows Prisma's release.",
+    "reviewBy": "2027-03-01"
+  }
+]
