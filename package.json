@@ -74,7 +74,8 @@
     ],
     "overrides": {
       "@modelcontextprotocol/sdk>hono": "^4.13.16",
-      "@modelcontextprotocol/sdk>@hono/node-server": "^2.1.6"
+      "@modelcontextprotocol/sdk>@hono/node-server": "^2.1.6",
+      "cross-spawn@>=7.0.0 <7.1.0": "^7.1.0"
     }
   }
 }
