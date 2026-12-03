@@ -31,10 +31,21 @@ export async function firstPictures(input: {
       where: { id: { in: wanted }, deletedAt: null },
     });
     const download = await services.download();
+    // D-617 — a post's cover is a tile: its thumbnail when it has one.
+    const thumbnails = await download.derivativesFor(
+      assets.map((asset) => asset.id),
+      'THUMBNAIL',
+    );
     for (const asset of assets) {
       if (!isSelectable(asset)) continue;
+      const thumbnail = thumbnails.get(asset.id) ?? null;
       if (asset.kind === 'VIDEO') {
         media.set(asset.id, { kind: 'video' });
+      } else if (thumbnail) {
+        const grant = download.inlineGrantForLoaded(asset, input.actor, thumbnail)?.token ?? null;
+        if (grant) {
+          media.set(asset.id, { kind: 'image', src: `/${input.locale}/assets/file/${grant}` });
+        }
       } else if (canPreviewWithoutDerivative(asset.mimeType, asset.sizeBytes)) {
         const grant = await download
           .grantFor({ assetId: asset.id, actor: input.actor, disposition: 'inline' })

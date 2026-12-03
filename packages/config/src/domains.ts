@@ -1750,6 +1750,14 @@ const assetsSchema = z.object({
         .min(1_000)
         .max(10 * 60_000)
         .default(60_000),
+      /**
+       * Owner, 2026-12-02 (D-617) — THE PIXEL CAP. An image whose header
+       * declares more pixels than this is never decoded (a "decompression
+       * bomb" is a small file that expands to gigabytes). It keeps no
+       * thumbnail and shows its typed placeholder. 40 MP covers a full-frame
+       * camera; the ceiling is `sharp`'s own default.
+       */
+      maxInputPixels: z.number().int().min(1_000_000).max(268_402_689).default(40_000_000),
     })
     .default({}),
 

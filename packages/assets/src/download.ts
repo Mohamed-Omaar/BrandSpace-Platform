@@ -1,4 +1,4 @@
-import type { Asset, TenantScopedClient } from '@brandspace/database';
+import type { Asset, AssetDerivativeKind, TenantScopedClient } from '@brandspace/database';
 import type { DownloadDisposition, DownloadGrant, DownloadGrantIssuer } from '@brandspace/storage';
 import { assetBrandScopeFilter, assertPermission, type AssetActor } from './actor';
 import { assetNotFound, assetNotUsable } from './errors';
@@ -111,6 +111,12 @@ export class AssetDownloadService {
       'storageKey' | 'mimeType' | 'brandId' | 'status' | 'scanStatus' | 'deletedAt' | 'workspaceId'
     >,
     actor: AssetActor,
+    /**
+     * Owner, 2026-12-02 (D-617) — a derivative of THIS asset (from
+     * `derivativesFor`) to serve in its place: the same checks on the asset,
+     * the derivative's own bytes and type.
+     */
+    derivative?: LoadedDerivative | null,
   ): DownloadGrant | null {
     assertPermission(actor, 'assets.read');
     if (asset.workspaceId !== this.#workspaceId) return null;
@@ -123,13 +129,32 @@ export class AssetDownloadService {
       return null;
     }
     return this.#issuer.issue({
-      storageKey: asset.storageKey,
+      storageKey: derivative?.storageKey ?? asset.storageKey,
       workspaceId: this.#workspaceId,
       ttlSeconds: this.#policy.download.grantTtlSeconds,
       disposition: 'inline',
-      contentType: asset.mimeType,
+      contentType: derivative?.mimeType ?? asset.mimeType,
       shareWindowSeconds: INLINE_SHARE_WINDOW_SECONDS,
     });
+  }
+
+  /**
+   * Owner, 2026-12-02 (D-617) — ONE QUERY FOR A PAGE OF TILES: the derivative
+   * of the given kind for each asset that has one. Row-level security keeps
+   * it to this workspace; the grant still checks the asset itself.
+   */
+  async derivativesFor(
+    assetIds: readonly string[],
+    kind: AssetDerivativeKind,
+  ): Promise<ReadonlyMap<string, LoadedDerivative>> {
+    if (assetIds.length === 0) return new Map();
+    const rows = await this.#db.assetDerivative.findMany({
+      where: { assetId: { in: [...new Set(assetIds)] }, kind },
+      select: { assetId: true, storageKey: true, mimeType: true },
+    });
+    return new Map(
+      rows.map((row) => [row.assetId, { storageKey: row.storageKey, mimeType: row.mimeType }]),
+    );
   }
 
   /**
@@ -170,4 +195,10 @@ export class AssetDownloadService {
       contentType: version.mimeType,
     });
   }
+}
+
+/** A derivative's bytes, as `inlineGrantForLoaded` serves them. */
+export interface LoadedDerivative {
+  readonly storageKey: string;
+  readonly mimeType: string;
 }

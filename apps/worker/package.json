@@ -24,6 +24,7 @@
     "@brandspace/storage": "workspace:*",
     "bullmq": "5.81.4",
     "ioredis": "5.11.1",
+    "sharp": "0.35.5",
     "tsx": "4.23.13"
   },
   "devDependencies": {

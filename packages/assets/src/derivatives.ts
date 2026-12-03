@@ -4,22 +4,15 @@ import type { DerivativePolicy } from './policy';
 /**
  * Derivatives — the bounded, approved transformations of an asset's bytes.
  *
- * WHAT IS AND IS NOT BUILT HERE, STATED PLAINLY RATHER THAN IMPLIED.
- *
- * The RECORD, the BOUNDS, the LIFECYCLE and the DELETION of a derivative are
- * real: a row per derivative, a configured ceiling, generation on the queue,
- * and removal with the asset. What is NOT built is a raster image processor.
- * Re-encoding a PNG to 320px needs a decoder, and every candidate — sharp,
- * jimp, squoosh — is a dependency running on bytes a stranger uploaded, which
- * is exactly the review CLAUDE.md and D-94 require before a parser ships. None
- * has been reviewed, so none is here.
- *
- * The consequence is stated honestly rather than hidden behind a stub that
- * returns something: for a format this build cannot re-encode, `plan()` returns
- * NO derivatives and the asset becomes READY with none. The screen then shows
- * the asset's own bytes at CSS size for an image, and a typed placeholder for
- * everything else. It does not show a broken thumbnail, and it does not claim a
- * derivative exists.
+ * BUILT, AND WHERE (owner, 2026-12-02, D-617). The record, the bounds, the
+ * lifecycle and the deletion of a derivative were real from Phase 5B; the
+ * encoder is now `sharp`, approved for uploads, and it runs ONLY in the worker
+ * (`apps/worker/src/image-encoder.ts`), injected into the processing service as
+ * a `DerivativeEncoder`. It decodes only after the scan cleared the file, only
+ * the four browser types, under a pixel cap and a time limit, and writes WebP
+ * with no metadata. A file it cannot or may not decode keeps no derivative and
+ * the screen shows its own bytes (small images) or a typed placeholder, as
+ * before; it never shows a broken thumbnail.
  *
  * WHY THE PLANNER EXISTS ANYWAY. The decision of WHICH derivatives an asset
  * should have is policy — it depends on the kind, on what an operator enabled
@@ -36,15 +29,45 @@ export interface PlannedDerivative {
   readonly maxEdgePx: number;
 }
 
+/** Which kinds an encoder may produce bytes for (D-617): images only. */
+export const ENCODABLE_KINDS: readonly AssetKind[] = ['IMAGE'];
+
 /**
- * Which kinds this build can actually produce bytes for.
- *
- * EMPTY, and that is the current, accurate answer. It is a named constant
- * rather than an inline `false` so that the day an encoder is approved, the
- * single place to change is visible — and so a reader can tell "nothing is
- * supported yet" from "this code path was forgotten".
+ * Owner, 2026-12-02 — THE TYPES AN ENCODER MAY DECODE. The four a browser
+ * already shows; never SVG (a document, not pixels), never anything else a
+ * stranger could hand a decoder. Checked against the type the file's own
+ * signature proved at upload.
  */
-export const ENCODABLE_KINDS: readonly AssetKind[] = [];
+export const ENCODABLE_MIME_TYPES: ReadonlySet<string> = new Set([
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+  'image/gif',
+]);
+
+/**
+ * Owner, 2026-12-02 (D-617) — WHAT MAKES A DERIVATIVE'S BYTES. Injected, so
+ * only the process that is allowed to decode customers' files (the worker,
+ * with `sharp`) ever does; everything else builds the service with none and
+ * the asset becomes READY with no derivatives, exactly as before.
+ */
+export interface DerivativeEncoder {
+  encode(input: {
+    readonly bytes: Uint8Array;
+    readonly mimeType: string;
+    readonly maxEdgePx: number;
+    /** Refused above this many pixels, before anything is decoded. */
+    readonly maxInputPixels: number;
+    readonly timeoutMs: number;
+  }): Promise<EncodedDerivative>;
+}
+
+export interface EncodedDerivative {
+  readonly bytes: Uint8Array;
+  readonly mimeType: string;
+  readonly width: number;
+  readonly height: number;
+}
 
 /**
  * The derivatives an asset should have.
@@ -60,8 +83,10 @@ export const ENCODABLE_KINDS: readonly AssetKind[] = [];
 export function planDerivatives(
   kind: AssetKind,
   policy: DerivativePolicy,
+  mimeType?: string,
 ): readonly PlannedDerivative[] {
   if (!ENCODABLE_KINDS.includes(kind)) return [];
+  if (mimeType !== undefined && !ENCODABLE_MIME_TYPES.has(mimeType)) return [];
 
   const planned: PlannedDerivative[] = [];
   if (policy.thumbnailEnabled) {
@@ -91,4 +116,15 @@ export const INLINE_PREVIEW_MAX_BYTES = 2 * 1024 * 1024;
 
 export function canPreviewWithoutDerivative(mimeType: string, sizeBytes: number): boolean {
   return BROWSER_DECODABLE.has(mimeType) && sizeBytes <= INLINE_PREVIEW_MAX_BYTES;
+}
+
+/**
+ * A derivative the encoder refused on purpose, with a stable reason for the
+ * audit trail: `too_many_pixels`, `unsupported_type`, `timeout`.
+ */
+export class DerivativeRefusedError extends Error {
+  constructor(readonly reason: 'too_many_pixels' | 'unsupported_type' | 'timeout') {
+    super(`derivative refused: ${reason}`);
+    this.name = 'DerivativeRefusedError';
+  }
 }
