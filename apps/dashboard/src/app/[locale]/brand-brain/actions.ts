@@ -681,9 +681,15 @@ export async function readWebsiteAction(formData: FormData): Promise<void> {
       let read: Awaited<ReturnType<typeof readWebsiteIntoSource>> | null = null;
       let refusal: string | null = null;
       try {
+        // D-619 — how many pages, from the Control Center (1–10).
+        const maxPages = await inBrandBrain(
+          session.workspace.workspaceId,
+          async ({ policy }) => (await policy()).website.maxPages,
+        );
         read = await readWebsiteIntoSource({
           reader: webReaderFromEnvironment(),
           home,
+          maxPages,
           workspaceId: session.workspace.workspaceId,
           brandId,
           actorUserId: session.customer.userId,
