@@ -71,6 +71,10 @@
       "msgpackr-extract",
       "prisma",
       "unrs-resolver"
-    ]
+    ],
+    "overrides": {
+      "@modelcontextprotocol/sdk>hono": "^4.13.16",
+      "@modelcontextprotocol/sdk>@hono/node-server": "^2.1.6"
+    }
   }
 }
