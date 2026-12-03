@@ -28,8 +28,8 @@
   },
   "dependencies": {
     "@brandspace/shared": "workspace:*",
-    "@prisma/adapter-pg": "^7.10.0",
-    "@prisma/client": "7.10.0",
+    "@prisma/adapter-pg": "^7.10.1",
+    "@prisma/client": "7.10.1",
     "pg": "8.23.0",
     "@brandspace/auth": "workspace:*",
     "@brandspace/secrets": "workspace:*",
@@ -37,7 +37,7 @@
   },
   "devDependencies": {
     "@types/pg": "8.23.1",
-    "prisma": "7.10.0",
+    "prisma": "7.10.1",
     "typescript": "5.9.3"
   }
 }
