@@ -1,9 +1,10 @@
 import { writeAuditEvent, type AssetStatus, type TenantScopedClient } from '@brandspace/database';
 import { type ObjectStore } from '@brandspace/storage';
 import { type Clock, systemClock } from '@brandspace/shared';
-import { planDerivatives } from './derivatives';
+import { DerivativeRefusedError, planDerivatives, type DerivativeEncoder } from './derivatives';
 import type { AssetFailureReason } from './errors';
 import { checkAssetSignature } from './file-safety';
+import { derivativeObjectKey } from './storage-keys';
 import type { AssetPolicy } from './policy';
 import type { VirusScanner } from './scanning';
 
@@ -42,6 +43,12 @@ export interface AssetProcessingServiceOptions {
   readonly policy: AssetPolicy;
   readonly scanner: VirusScanner;
   readonly clock?: Clock;
+  /**
+   * Owner, 2026-12-02 (D-617) — what makes derivative bytes. ONLY THE WORKER
+   * passes one (`sharp`); without it nothing is ever decoded here and the
+   * asset becomes READY with no derivatives, as before.
+   */
+  readonly encoder?: DerivativeEncoder;
 }
 
 export interface ProcessAssetResult {
@@ -73,6 +80,7 @@ export class AssetProcessingService {
   readonly #policy: AssetPolicy;
   readonly #scanner: VirusScanner;
   readonly #clock: Clock;
+  readonly #encoder: DerivativeEncoder | null;
 
   constructor(options: AssetProcessingServiceOptions) {
     this.#db = options.db;
@@ -81,6 +89,7 @@ export class AssetProcessingService {
     this.#policy = options.policy;
     this.#scanner = options.scanner;
     this.#clock = options.clock ?? systemClock;
+    this.#encoder = options.encoder ?? null;
   }
 
   /**
@@ -235,17 +244,78 @@ export class AssetProcessingService {
     });
 
     /*
-     * DERIVATIVES. Bounded by policy, and currently EMPTY for every kind —
-     * `ENCODABLE_KINDS` is empty because no image encoder has been reviewed
-     * (see derivatives.ts). The planning, the ceiling, the records and the
-     * deletion path are all real and tested; only the encoder is absent, and
-     * the asset becomes READY with none rather than stuck waiting for one.
+     * DERIVATIVES (owner, 2026-12-02, D-617). Only now — the file is clean and
+     * its signature proved again — and only with an encoder (the worker's).
+     * Bounded by policy: the kinds, the types (`ENCODABLE_MIME_TYPES`), the
+     * ceiling, the pixel cap and the time limit. A derivative that cannot be
+     * made never fails the asset: it becomes READY with what was made, and
+     * the miss is audited.
      */
-    const planned = planDerivatives(asset.kind, this.#policy.derivatives);
-    // Idempotent rewrite: a retry produces one clean set rather than layering
-    // on a partial run. Derivatives are derived data, so nothing is lost.
-    if (planned.length > 0) {
+    const planned = this.#encoder
+      ? planDerivatives(asset.kind, this.#policy.derivatives, asset.mimeType)
+      : [];
+    let created = 0;
+    if (planned.length > 0 && this.#encoder) {
+      // Idempotent: a retry rewrites one clean set rather than layering on a
+      // partial run. Derivatives are derived data, so nothing is lost.
+      const previous = await this.#db.assetDerivative.findMany({
+        where: { assetId: asset.id },
+        select: { storageKey: true },
+      });
       await this.#db.assetDerivative.deleteMany({ where: { assetId: asset.id } });
+      const written = new Set<string>();
+      // ONE DEADLINE FOR THE WHOLE ASSET: the setting is the wall-clock
+      // ceiling on deriving one asset, however many derivatives it has.
+      const deadline = Date.now() + this.#policy.derivatives.timeoutMs;
+      for (const plan of planned) {
+        try {
+          const left = deadline - Date.now();
+          if (left <= 0) throw new DerivativeRefusedError('timeout');
+          const made = await this.#encoder.encode({
+            bytes,
+            mimeType: asset.mimeType,
+            maxEdgePx: plan.maxEdgePx,
+            maxInputPixels: this.#policy.derivatives.maxInputPixels,
+            timeoutMs: left,
+          });
+          const storageKey = derivativeObjectKey({
+            workspaceId: this.#workspaceId,
+            brandId: asset.brandId,
+            assetId: asset.id,
+            versionNumber: asset.currentVersion,
+            kind: plan.kind,
+          });
+          await this.#store.put(storageKey, made.bytes, made.mimeType);
+          await this.#db.assetDerivative.create({
+            data: {
+              workspaceId: this.#workspaceId,
+              assetId: asset.id,
+              kind: plan.kind,
+              storageKey,
+              mimeType: made.mimeType,
+              sizeBytes: made.bytes.byteLength,
+              width: made.width,
+              height: made.height,
+            },
+          });
+          written.add(storageKey);
+          created += 1;
+        } catch (error: unknown) {
+          await this.#audit(asset.id, asset.brandId, 'assets.derivative_skipped', 'NOTICE', {
+            kind: plan.kind,
+            // A stable code, never the decoder's message (it can quote the file).
+            reason: error instanceof DerivativeRefusedError ? error.reason : 'encode_failed',
+          });
+        }
+      }
+      // An earlier version's derivative objects go with their rows, so a new
+      // version never leaves bytes no row points at. Best effort: a miss here
+      // is an orphan for the purge to find, never a failed asset.
+      for (const old of previous) {
+        if (!written.has(old.storageKey)) {
+          await this.#store.delete(old.storageKey).catch(() => undefined);
+        }
+      }
     }
 
     const completedAt = this.#clock.now();
@@ -257,7 +327,7 @@ export class AssetProcessingService {
       where: { id: job.id },
       data: {
         stage: 'COMPLETED',
-        derivativesCreated: planned.length,
+        derivativesCreated: created,
         completedAt,
         failureReason: null,
         failureCode: null,
@@ -267,14 +337,14 @@ export class AssetProcessingService {
     await this.#audit(asset.id, asset.brandId, 'assets.processed', 'INFO', {
       status: 'READY',
       scanStatus: 'CLEAN',
-      derivatives: planned.length,
+      derivatives: created,
     });
 
     return {
       assetId: asset.id,
       status: 'READY',
       scanStatus: 'CLEAN',
-      derivativesCreated: planned.length,
+      derivativesCreated: created,
       failureReason: null,
     };
   }
@@ -405,10 +475,14 @@ export const ASSET_WORKER_LOCK_SECONDS = 5 * 60;
 export function stuckAssetThresholdSeconds(policy: {
   readonly processing: { readonly stuckAfterSeconds: number };
   readonly scanning: { readonly timeoutMs: number };
+  /** D-617 — a run now also derives, within its own ceiling. */
+  readonly derivatives?: { readonly timeoutMs: number };
 }): number {
   return Math.max(
     policy.processing.stuckAfterSeconds,
-    Math.ceil(policy.scanning.timeoutMs / 1000) + ASSET_WORKER_LOCK_SECONDS,
+    Math.ceil(policy.scanning.timeoutMs / 1000) +
+      Math.ceil((policy.derivatives?.timeoutMs ?? 0) / 1000) +
+      ASSET_WORKER_LOCK_SECONDS,
   );
 }
 
