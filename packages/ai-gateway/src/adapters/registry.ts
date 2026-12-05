@@ -51,7 +51,7 @@ interface RealAdapter {
 /** Every real provider adapter. One line per provider. */
 const REAL_ADAPTERS: readonly RealAdapter[] = [
   { descriptor: OPENAI_DESCRIPTOR, create: (options) => new OpenAiAdapter(options.openai ?? {}) },
-  // PR G (D-611): Google's image models, a second image provider.
+  // PR G (D-625): Google's image models, a second image provider.
   { descriptor: GEMINI_DESCRIPTOR, create: (options) => new GeminiAdapter(options.gemini ?? {}) },
 ];
 

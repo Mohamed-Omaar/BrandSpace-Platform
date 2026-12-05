@@ -11,7 +11,7 @@ import type { AdapterContext } from '@brandspace/ai-gateway';
 import { findIntegration } from '@brandspace/integrations';
 
 /**
- * PR G (D-611) — GOOGLE'S IMAGE MODELS, AGAINST A FAKE SERVER. CI never calls
+ * PR G (D-625) — GOOGLE'S IMAGE MODELS, AGAINST A FAKE SERVER. CI never calls
  * Google: a local server answers with the documented response shapes, reached
  * through the production transport (DNS pinning, redirect refusal, allow-list)
  * with only the scheme and port swapped for the test.

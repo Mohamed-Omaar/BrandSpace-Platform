@@ -21,7 +21,7 @@ import { COMPARE_FORMATS, type CompareState } from './shared';
 const log = createLogger({ context: { component: 'admin.ai-compare' } });
 
 /**
- * PR G (D-611) — run one brief on two image models. The Platform Owner only
+ * PR G (D-625) — run one brief on two image models. The Platform Owner only
  * (`platform.user.manage`, held by that role alone, and the role itself is
  * checked). Each run is audited (`platform.ai.image_comparison`) with the
  * models, time and cost — never the brief or the images.

@@ -276,7 +276,7 @@ const OPENAI_ENTRY: IntegrationDefinition = {
 };
 
 /*
- * PR G (D-611) — Google's Gemini image models, a second image provider. The
+ * PR G (D-625) — Google's Gemini image models, a second image provider. The
  * adapter is `gemini` in `@brandspace/ai-gateway`. Images only: text stays
  * where it is. Routing is unchanged until the owner points a route at one of
  * its models.

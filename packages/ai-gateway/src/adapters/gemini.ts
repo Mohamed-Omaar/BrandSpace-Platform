@@ -18,7 +18,7 @@ import {
 import { ProviderContentFilteredError, ProviderShapeError, ProviderTruncatedError } from './openai';
 
 /**
- * PR G (D-611) — GOOGLE'S GEMINI IMAGE MODELS, A SECOND IMAGE PROVIDER.
+ * PR G (D-625) — GOOGLE'S GEMINI IMAGE MODELS, A SECOND IMAGE PROVIDER.
  *
  * THE ONLY FILE THAT KNOWS THIS VENDOR, as `openai.ts` is for its own. It is
  * reached through the adapter registry by its key; nothing else names it, and

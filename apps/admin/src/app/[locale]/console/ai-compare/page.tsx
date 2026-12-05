@@ -10,7 +10,7 @@ import { CompareForm } from './compare-form';
 export const dynamic = 'force-dynamic';
 
 /**
- * PR G (D-611) — THE IMAGE COMPARISON BENCH, for the Platform Owner only.
+ * PR G (D-625) — THE IMAGE COMPARISON BENCH, for the Platform Owner only.
  * The same brief on two image models side by side: time, cost, images.
  * Changes nothing about routing; nothing is stored but the audit row.
  */

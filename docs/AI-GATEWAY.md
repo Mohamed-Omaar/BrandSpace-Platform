@@ -1101,7 +1101,7 @@ The route's effort wins (`reasonsWith`). A request that reasons is sent no tempe
 names an effort sends it as `reasoning_effort`. A request that does not reason is sent its route's
 temperature as before.
 
-## 19. PR G (D-611) — Google Gemini, a second image provider
+## 19. PR G (D-625) — Google Gemini, a second image provider
 
 - **Adapter:** `packages/ai-gateway/src/adapters/gemini.ts`, registered as `gemini` (one line in
   `REAL_ADAPTERS`). Images only: `models/{model}:generateContent` with `responseModalities:

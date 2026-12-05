@@ -1,4 +1,4 @@
-# PR G — Google Gemini as a second image provider (D-611)
+# PR G — Google Gemini as a second image provider (D-625)
 
 > **بالعربية:** يضيف هذا التغيير Google Gemini مزوّدًا ثانيًا للصور خلف بوابة الذكاء الاصطناعي، دون تغيير
 > التوجيه: كل المهام تبقى على gpt-image-2. ويضيف صفحة مقارنة للمالك وحده تشغّل الطلب نفسه على نموذجين

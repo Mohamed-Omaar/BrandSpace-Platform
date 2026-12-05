@@ -12,7 +12,7 @@ import { aiAdapterDescriptor } from '@brandspace/ai-gateway/adapters';
 import { parseImageSize, type ImageSizing } from '@brandspace/ai-gateway';
 
 /**
- * PR G (D-611) — THE SAME BRIEF ON TWO IMAGE MODELS, SIDE BY SIDE.
+ * PR G (D-625) — THE SAME BRIEF ON TWO IMAGE MODELS, SIDE BY SIDE.
  *
  * An owner-only bench for choosing an image provider: one brief, one format,
  * one quality, sent to two image models at once, each through its own adapter
