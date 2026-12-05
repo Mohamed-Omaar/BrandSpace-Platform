@@ -30,7 +30,8 @@
  *
  * ===========================================================================
  */
-import type { PrismaClient } from '@prisma/client';
+import { PrismaClient } from '@prisma/client';
+import { PrismaPg } from '@prisma/adapter-pg';
 
 /**
  * The marker every test-created secret carries in its `ref`.
@@ -81,8 +82,41 @@ export async function deleteTestSecrets(prisma: PrismaClient, provider: string):
   const records = await prisma.secretRecord.findMany({ where, select: { id: true } });
   if (records.length === 0) return 0;
 
-  const ids = records.map((r) => r.id);
-  await prisma.secretVersion.deleteMany({ where: { secretRecordId: { in: ids } } });
-  const deleted = await prisma.secretRecord.deleteMany({ where: { id: { in: ids } } });
-  return deleted.count;
+  return purgeSecretRecords(records.map((r) => r.id));
+}
+
+/**
+ * F-110. Remove these secret records and their versions — the ONLY way a test
+ * may delete a secret row.
+ *
+ * The platform role no longer holds DELETE on either secret table, and a trigger
+ * refuses every `secret_version` delete unless the same transaction has set
+ * `app.secret_purge = 'on'`. So this runs as the MIGRATOR, the tables' owner,
+ * which never serves a request. RLS is FORCED on both tables and their only
+ * policy names the platform role (the D-29 gate keeps it that way), so inside
+ * ONE transaction the owner lifts FORCE, turns the switch on, deletes versions
+ * then records, and restores FORCE before committing. DDL is transactional and
+ * takes an exclusive lock, so no other session ever sees the tables unforced.
+ * Callers pass ids they found themselves; nothing here widens what is deleted.
+ */
+export async function purgeSecretRecords(ids: readonly string[]): Promise<number> {
+  if (ids.length === 0) return 0;
+  const connectionString = process.env['DATABASE_MIGRATION_URL'];
+  if (!connectionString)
+    throw new Error('DATABASE_MIGRATION_URL is required to purge test secrets.');
+  const migrator = new PrismaClient({ adapter: new PrismaPg({ connectionString }) });
+  try {
+    return await migrator.$transaction(async (tx) => {
+      await tx.$executeRawUnsafe('ALTER TABLE "secret_version" NO FORCE ROW LEVEL SECURITY');
+      await tx.$executeRawUnsafe('ALTER TABLE "secret_record" NO FORCE ROW LEVEL SECURITY');
+      await tx.$executeRaw`SELECT set_config('app.secret_purge', 'on', true)`;
+      await tx.secretVersion.deleteMany({ where: { secretRecordId: { in: [...ids] } } });
+      const deleted = await tx.secretRecord.deleteMany({ where: { id: { in: [...ids] } } });
+      await tx.$executeRawUnsafe('ALTER TABLE "secret_record" FORCE ROW LEVEL SECURITY');
+      await tx.$executeRawUnsafe('ALTER TABLE "secret_version" FORCE ROW LEVEL SECURITY');
+      return deleted.count;
+    });
+  } finally {
+    await migrator.$disconnect();
+  }
 }
