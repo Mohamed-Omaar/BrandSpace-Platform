@@ -1,11 +1,5 @@
 [
   {
-    "id": "GHSA-mrhx-c7xc-m3w5",
-    "package": "zod",
-    "reason": "Memory use on oversized constrained collections, fixed only in zod 4.x. The API's request bodies are bounded by Fastify's 1 MiB default body limit (D-613). The fix is a zod v3 to v4 migration, its own change.",
-    "reviewBy": "2027-03-01"
-  },
-  {
     "id": "GHSA-7589-6fvf-x4pw",
     "package": "effect",
     "reason": "ReDoS in Schema.TemplateLiteral, reached only through the Prisma CLI's config loader (prisma > @prisma/config) on our own config, never customer input (D-613). Follows Prisma's release.",

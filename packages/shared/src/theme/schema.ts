@@ -51,7 +51,7 @@ export const themeLookSchema = z.object({
       danger: colour,
       info: colour,
     })
-    .default({}),
+    .prefault({}),
   dark: z
     .object({
       /** What a user who has not chosen sees. Each user may override it (a cookie). */
@@ -62,26 +62,26 @@ export const themeLookSchema = z.object({
       surface: colour,
       text: colour,
     })
-    .default({}),
+    .prefault({}),
   shape: z
     .object({
       radius: z.enum(['sharp', 'medium', 'round']).default('medium'),
       shadows: z.enum(['none', 'soft', 'medium']).default('soft'),
       density: z.enum(['comfortable', 'compact']).default('comfortable'),
     })
-    .default({}),
+    .prefault({}),
   buttons: z
     .object({
       style: z.enum(['filled', 'soft', 'outline']).default('filled'),
       size: z.enum(['small', 'medium', 'large']).default('medium'),
     })
-    .default({}),
+    .prefault({}),
   fields: z
     .object({
       style: z.enum(['filled', 'outlined']).default('filled'),
       border: z.enum(['1', '1.5', '2']).default('1'),
     })
-    .default({}),
+    .prefault({}),
   text: z
     .object({
       font: z.enum(THEME_FONTS).default('original'),
@@ -89,7 +89,7 @@ export const themeLookSchema = z.object({
       /** Arabic is always at least relaxed, whatever this says. */
       lineHeight: z.enum(['normal', 'relaxed']).default('normal'),
     })
-    .default({}),
+    .prefault({}),
   logo: z
     .object({
       /** Object-store keys of the uploaded images; null keeps the wordmark. */
@@ -98,27 +98,27 @@ export const themeLookSchema = z.object({
       mark: z.string().max(200).nullable().default(null),
       favicon: z.string().max(200).nullable().default(null),
     })
-    .default({}),
+    .prefault({}),
   motion: z
     .object({
       level: z.enum(['full', 'reduced', 'off']).default('full'),
       speed: z.enum(['calm', 'normal', 'quick']).default('normal'),
     })
-    .default({}),
+    .prefault({}),
   effects: z
     .object({
       overlayBlur: z.boolean().default(true),
       gradients: z.boolean().default(true),
       glass: z.boolean().default(true),
     })
-    .default({}),
+    .prefault({}),
   layout: z
     .object({
       sidebarWidth: z.enum(['compact', 'default', 'wide']).default('default'),
       sidebarDefault: z.enum(['expanded', 'collapsed']).default('expanded'),
       contentWidth: z.enum(['standard', 'wide']).default('standard'),
     })
-    .default({}),
+    .prefault({}),
 });
 
 export type ThemeLook = z.infer<typeof themeLookSchema>;
@@ -132,9 +132,9 @@ const savedPresetSchema = z.object({
 export const themeDocumentSchema = z.object({
   /** The preset the look started from; `custom` once the owner changed it. */
   preset: z.enum([...THEME_PRESET_KEYS, 'custom', 'saved']).default('original'),
-  look: themeLookSchema.default({}),
+  look: themeLookSchema.prefault({}),
   /** "Save as my preset": the owner's own looks, to start from later. */
-  savedPresets: z.array(savedPresetSchema).max(12).default([]),
+  savedPresets: z.array(savedPresetSchema).max(12).prefault([]),
   /** Safe mode: the Control Center keeps the original look unless turned off. */
   controlCenterOriginal: z.boolean().default(true),
 });
