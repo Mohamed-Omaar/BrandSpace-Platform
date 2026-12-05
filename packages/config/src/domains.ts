@@ -1,7 +1,4 @@
-import { z } from 'zod/v4';
-// D-623 (zod v4, PR 1): `theme` is built on a schema from `@brandspace/shared`, still on
-// zod v3 until PR 2; its document type is read the v3 way.
-import type { z as z3 } from 'zod';
+import { z } from 'zod';
 import { BRAND_BRAIN_QUESTIONS } from './brand-brain-questions';
 import {
   ABSOLUTE_MAX_PASSWORD_LENGTH,
@@ -3281,10 +3278,7 @@ export const CONFIG_DOMAINS = {
 } as const;
 
 export type ConfigDomain = keyof typeof CONFIG_DOMAINS;
-export type ConfigPayload<D extends ConfigDomain> =
-  (typeof CONFIG_DOMAINS)[D]['schema'] extends z3.ZodTypeAny
-    ? z3.infer<(typeof CONFIG_DOMAINS)[D]['schema']>
-    : z.infer<(typeof CONFIG_DOMAINS)[D]['schema']>;
+export type ConfigPayload<D extends ConfigDomain> = z.infer<(typeof CONFIG_DOMAINS)[D]['schema']>;
 
 export const CONFIG_DOMAIN_KEYS = Object.keys(CONFIG_DOMAINS) as ConfigDomain[];
 

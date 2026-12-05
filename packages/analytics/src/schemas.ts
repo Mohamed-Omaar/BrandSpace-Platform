@@ -38,12 +38,12 @@ export const explanationSchema = z.object({
   /** What the numbers show. Each rests on evidence. */
   claims: z.array(claim).min(1).max(8),
   /** Changes worth noticing, each tied to the comparison evidence behind it. */
-  notableChanges: z.array(claim).max(8).default([]),
+  notableChanges: z.array(claim).max(8).prefault([]),
   /**
    * What to do about it. Also evidence-bound: a recommendation that cites
    * nothing is a generic marketing tip wearing this brand's name.
    */
-  recommendations: z.array(claim).max(6).default([]),
+  recommendations: z.array(claim).max(6).prefault([]),
 });
 
 export type ParsedExplanation = z.infer<typeof explanationSchema>;
@@ -84,7 +84,7 @@ export const strategySchema = z.object({
       }),
     )
     .max(6)
-    .default([]),
+    .prefault([]),
 });
 
 export type ParsedStrategy = z.infer<typeof strategySchema>;

@@ -33,7 +33,7 @@ const signupSchema = z.object({
   acceptedDocuments: z
     .array(z.object({ key: z.string().min(1).max(64), version: z.string().min(1).max(32) }))
     .max(20)
-    .default([]),
+    .prefault([]),
 });
 
 const emailOnlySchema = z.object({ email: z.string().min(3).max(320) });

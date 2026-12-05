@@ -229,11 +229,11 @@ const planResponseSchema = z
       .array(
         z.object({
           toolKey: z.string().min(1).max(60),
-          arguments: z.record(z.unknown()).default({}),
+          arguments: z.record(z.string(), z.unknown()).prefault({}),
         }),
       )
       .max(20)
-      .default([]),
+      .prefault([]),
     /**
      * Set by the model ONLY while the brand has switched "Use Brand Brain" off,
      * when the request asks about the brand's own facts (Phase 2C D8/D9). The

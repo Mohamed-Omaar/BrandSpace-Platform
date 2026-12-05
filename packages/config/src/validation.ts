@@ -1,4 +1,4 @@
-import type { z } from 'zod/v4';
+import type { z } from 'zod';
 import { systemClock, unsafeHostReason, unsafeProviderUrlReason } from '@brandspace/shared';
 import { AI_CAPABILITY_REQUIREMENTS, CONFIG_DOMAINS, type ConfigDomain } from './domains';
 import { marginWarnings } from './margin';

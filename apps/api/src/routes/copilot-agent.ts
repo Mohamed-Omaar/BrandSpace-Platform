@@ -89,7 +89,7 @@ const streamSchema = z.object({
   idempotencyKey: z.string().min(8).max(200),
   /** Images the person sent with the message: their own Asset Library ids. */
   // At most two: each counts 3,000 input tokens toward the message's budget.
-  imageAssetIds: z.array(z.string().uuid()).max(2).default([]),
+  imageAssetIds: z.array(z.string().uuid()).max(2).prefault([]),
 });
 
 /** The largest image the chat sends to a model. */

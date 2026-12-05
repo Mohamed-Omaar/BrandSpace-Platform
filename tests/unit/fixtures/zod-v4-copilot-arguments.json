@@ -1,0 +1,112 @@
+[
+  {
+    "key": "analytics.summary",
+    "full": "{brandId: uuid, periodDays?: number, compareToPrevious?: boolean}",
+    "asked": "{periodDays?: number, compareToPrevious?: boolean}"
+  },
+  {
+    "key": "brand.context",
+    "full": "{brandId: uuid, question: string}",
+    "asked": "{question: string}"
+  },
+  {
+    "key": "content.search",
+    "full": "{brandId: uuid, query?: string, limit?: number}",
+    "asked": "{query?: string, limit?: number}"
+  },
+  {
+    "key": "calendar.lookup",
+    "full": "{brandId: uuid, daysAhead?: number}",
+    "asked": "{daysAhead?: number}"
+  },
+  {
+    "key": "approvals.summary",
+    "full": "{brandId: uuid}",
+    "asked": "{}"
+  },
+  {
+    "key": "campaign.list",
+    "full": "{brandId: uuid}",
+    "asked": "{}"
+  },
+  {
+    "key": "team.list",
+    "full": "{}",
+    "asked": "{}"
+  },
+  {
+    "key": "credits.balance",
+    "full": "{}",
+    "asked": "{}"
+  },
+  {
+    "key": "plan.summary",
+    "full": "{}",
+    "asked": "{}"
+  },
+  {
+    "key": "channels.list",
+    "full": "{}",
+    "asked": "{}"
+  },
+  {
+    "key": "notifications.recent",
+    "full": "{limit?: number}",
+    "asked": "{limit?: number}"
+  },
+  {
+    "key": "brand_brain.add_fact",
+    "full": "{brandId: uuid, area: \"IDENTITY\"|\"AUDIENCE\"|\"TONE_OF_VOICE\"|\"OFFERS\"|\"PROOF_POINTS\"|\"DO_DONT\"|\"COMPETITORS\"|\"GLOSSARY\"|\"STRATEGY\"|\"LEARNINGS\", title: string, body: string}",
+    "asked": "{area: \"IDENTITY\"|\"AUDIENCE\"|\"TONE_OF_VOICE\"|\"OFFERS\"|\"PROOF_POINTS\"|\"DO_DONT\"|\"COMPETITORS\"|\"GLOSSARY\"|\"STRATEGY\"|\"LEARNINGS\", title: string, body: string}"
+  },
+  {
+    "key": "brand_brain.edit_fact",
+    "full": "{brandId: uuid, factId: uuid, title?: string, body: string}",
+    "asked": "{factId: uuid, title?: string, body: string}"
+  },
+  {
+    "key": "brand_brain.remove_fact",
+    "full": "{brandId: uuid, factId: uuid}",
+    "asked": "{factId: uuid}"
+  },
+  {
+    "key": "automation.create_rule",
+    "full": "{brandId: uuid, name: string, triggerType: string, triggerConfig?: value, conditions?: value[], actionType: string, actionConfig?: value}",
+    "asked": "{name: string, triggerType: string, triggerConfig?: value, conditions?: value[], actionType: string, actionConfig?: value}"
+  },
+  {
+    "key": "campaign.create",
+    "full": "{brandId: uuid, name: string, objective: \"AWARENESS\"|\"ENGAGEMENT\"|\"TRAFFIC\"|\"LEADS\"|\"RETENTION\"|\"LAUNCH\", briefAr?: string, briefEn?: string, channels?: string[], startDate?: string, endDate?: string}",
+    "asked": "{name: string, objective: \"AWARENESS\"|\"ENGAGEMENT\"|\"TRAFFIC\"|\"LEADS\"|\"RETENTION\"|\"LAUNCH\", briefAr?: string, briefEn?: string, channels?: string[], startDate?: string, endDate?: string}"
+  },
+  {
+    "key": "campaign.update",
+    "full": "{brandId: uuid, campaignId: uuid, name?: string, status?: \"DRAFT\"|\"PLANNED\"|\"ACTIVE\"|\"PAUSED\"|\"COMPLETED\"}",
+    "asked": "{campaignId: uuid, name?: string, status?: \"DRAFT\"|\"PLANNED\"|\"ACTIVE\"|\"PAUSED\"|\"COMPLETED\"}"
+  },
+  {
+    "key": "content.draft",
+    "full": "{brandId: uuid, brief: string, platformKeys: string[], locale?: \"AR\"|\"EN\", campaignId?: uuid}",
+    "asked": "{brief: string, platformKeys: string[], locale?: \"AR\"|\"EN\", campaignId?: uuid}"
+  },
+  {
+    "key": "post.create_draft",
+    "full": "{brandId: uuid, title: string, caption: string, hashtags?: string[], platformKeys: string[], locale?: \"AR\"|\"EN\"}",
+    "asked": "{title: string, caption: string, hashtags?: string[], platformKeys: string[], locale?: \"AR\"|\"EN\"}"
+  },
+  {
+    "key": "calendar.place",
+    "full": "{brandId: uuid, contentItemId: uuid, localTime: string}",
+    "asked": "{contentItemId: uuid, localTime: string}"
+  },
+  {
+    "key": "post.generate_image",
+    "full": "{brandId: uuid, contentItemId: uuid, brief: string, formatKey?: \"square\"|\"portrait\"|\"story\"|\"landscape\", quality?: \"low\"|\"medium\"|\"high\", addLogo?: boolean, headline?: string}",
+    "asked": "{contentItemId: uuid, brief: string, formatKey?: \"square\"|\"portrait\"|\"story\"|\"landscape\", quality?: \"low\"|\"medium\"|\"high\", addLogo?: boolean, headline?: string}"
+  },
+  {
+    "key": "publishing.publish_now",
+    "full": "{brandId: uuid, contentItemId: uuid}",
+    "asked": "{contentItemId: uuid}"
+  }
+]
