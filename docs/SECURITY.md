@@ -657,6 +657,12 @@ AI burn, and an owner-visible abuse queue.
    application origin — so a malicious file cannot execute in the app's security context.
 7. Storage keys are workspace-prefixed; direct object access requires a signed, short-TTL URL.
 8. Per-plan storage quotas enforced at upload authorization time.
+9. **Thumbnails (D-617, owner 2026-12-02).** Only the worker decodes an uploaded image, with `sharp`
+   pinned to one exact version and covered by the dependency audit, and only after the virus scan has
+   cleared it and its signature was checked again. Only PNG, JPEG, WebP and GIF (never SVG); an image
+   whose header declares more pixels than `assets.derivatives.maxInputPixels` is refused before it is
+   decoded; the first frame of an animation only; a time limit. The thumbnail and preview are WebP with
+   no metadata (EXIF, GPS, XMP, IPTC). The original is kept as uploaded and served only as a download.
 
 ---
 
@@ -1235,6 +1241,21 @@ purpose. The four ways a grant can be wrong — forged, expired, malformed, or v
 another workspace — all produce **the same `404`**, shaped identically to a genuine miss. A different
 message for the fourth case would confirm that the asset exists, which is the same inference §2.1
 forbids at the database layer.
+
+**B1 (performance, owner 2026-11-14) — an image on screen is cached, and checked lightly.** An
+`inline` grant's expiry is rounded **up** to a shared 10-minute window
+(`INLINE_SHARE_WINDOW_SECONDS`), so the same picture issued again within it gets the same URL and the
+browser keeps it: `Cache-Control: private, max-age=<seconds left on the grant>` — this browser only,
+never a shared cache, and never past the grant. A grant is never shorter than its configured lifetime.
+Attachments (downloads) are not shared. The image route verifies the signature and expiry first, with
+no database work, and then makes one light check, `canReadInActiveWorkspace`: the session is live and
+not past its absolute expiry; the person is active; two-step was passed if it is on; the grant's
+workspace is the session's **active** workspace; the membership is active; the workspace is not
+suspended, deleted or scheduled for deletion; a workspace that requires two-step has it; and the role
+holds `assets.read`. Anything else is the same `404`. So the session still decides the workspace,
+exactly as before (`tests/isolation/b1-image-light-check.test.ts`). The status route `/api/pending`
+answers only for ids visible to the caller (RLS and brand scope); any other id answers "not pending",
+the same as a finished or unknown one.
 
 ### 21.3 The hostile-input surface
 

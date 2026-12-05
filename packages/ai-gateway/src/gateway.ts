@@ -246,6 +246,20 @@ export interface AiGatewayRequest {
   /** PR A (D-605) — each piece of a text answer as it arrives. In memory only. */
   readonly onDelta?: (text: string) => void;
   /**
+   * 2026-11-29 (owner) — a RETRY never repeats text. Called before an
+   * attempt (a retry, or the next model) when the attempt before it had
+   * already streamed text: what it streamed is to be discarded, because the
+   * new attempt streams its answer from the start.
+   */
+  readonly onDeltaReset?: () => void;
+  /**
+   * 2026-11-29 (owner) — a text answer the provider stopped at the output
+   * limit is accepted (marked `truncated` on the output) and charged
+   * normally, instead of failing as OUTPUT_TRUNCATED. Only a text answer with
+   * no tool call; the caller decides what to keep of it.
+   */
+  readonly acceptTruncatedText?: boolean;
+  /**
    * PR A (D-605) — THE PERSON PRESSED STOP. Aborts the running attempt; the
    * request ends CANCELLED, its reservation is released and nothing is
    * charged. Never retried, never sent to the next model.
@@ -298,6 +312,8 @@ export type AiOutput =
       readonly text: string;
       /** PR A (D-605) — the tools the model asked to run. Absent: a final answer. */
       readonly toolCalls?: readonly ToolCallRequest[];
+      /** Stopped at the output limit (`acceptTruncatedText` only). */
+      readonly truncated?: boolean;
     }
   | {
       readonly kind: 'image';
@@ -927,6 +943,8 @@ export class AiGateway {
 
     const attempted: string[] = [];
     let retries = 0;
+    // Whether the current attempt has streamed any text (see `onDeltaReset`).
+    let streamedThisAttempt = false;
     let success: SettleArgs | null = null;
     let lastError: unknown = new AiProviderError(
       'UNKNOWN',
@@ -1033,13 +1051,26 @@ export class AiGateway {
             allowedHosts: config.allowedHosts ?? [],
           };
 
+          // A RETRY NEVER REPEATS TEXT: what the attempt before streamed is
+          // discarded by the caller before this one streams.
+          if (streamedThisAttempt) {
+            request.onDeltaReset?.();
+            streamedThisAttempt = false;
+          }
+          const onDelta = request.onDelta;
           const { output, usage } = await this.#invoke(
             adapter,
             model,
             route,
             request.input,
             ctx,
-            request.onDelta,
+            onDelta
+              ? (text: string) => {
+                  streamedThisAttempt = true;
+                  onDelta(text);
+                }
+              : undefined,
+            request.acceptTruncatedText === true,
           );
 
           /*
@@ -1245,6 +1276,7 @@ export class AiGateway {
     input: AiInput,
     ctx: AdapterContext,
     onDelta?: (text: string) => void,
+    acceptTruncated = false,
   ): Promise<{ output: AiOutput; usage: UsageUnits }> {
     try {
       if (input.kind === 'text') {
@@ -1295,6 +1327,7 @@ export class AiGateway {
             ...(input.conversation ? { conversation: input.conversation } : {}),
             ...(input.tools && input.tools.length > 0 ? { tools: input.tools } : {}),
             ...(onDelta ? { onDelta } : {}),
+            ...(acceptTruncated ? { acceptTruncated: true } : {}),
           },
           ctx,
         );
@@ -1302,6 +1335,7 @@ export class AiGateway {
           output: {
             kind: 'text',
             text: result.text,
+            ...(result.truncated ? { truncated: true } : {}),
             ...(result.toolCalls && result.toolCalls.length > 0
               ? { toolCalls: result.toolCalls }
               : {}),
@@ -1729,6 +1763,26 @@ export class AiGateway {
   }
 
   /** The budget position, for Admin and for explaining a refusal. */
+  /**
+   * 2026-11-29 (owner) — GIVE BACK WHAT A SUCCEEDED REQUEST WAS CHARGED, when
+   * its result was then lost (the Copilot's answer was charged, and saving it
+   * failed). Bound to the workspace: another workspace's request id refunds
+   * nothing. Idempotent (the ledger's refund keys are derived from its charge
+   * rows). Returns what this call refunded, in milli-credits.
+   */
+  async refundCharge(input: {
+    readonly workspaceId: string;
+    readonly requestId: string;
+    readonly reason: string;
+  }): Promise<bigint> {
+    const request = await this.#prisma.aiRequest.findFirst({
+      where: { id: input.requestId, workspaceId: input.workspaceId, status: 'SUCCEEDED' },
+      select: { creditReservationId: true, creditsChargedMilli: true },
+    });
+    if (!request?.creditReservationId || request.creditsChargedMilli <= 0n) return 0n;
+    return this.#ledger.refundSettled(request.creditReservationId, input.reason);
+  }
+
   async budgetStatus(
     workspaceId: string,
     planKey: string | null,

@@ -310,10 +310,10 @@ export const COPILOT_TOOLS = [
     input: brandArgument.extend({
       name: z.string().min(1).max(120),
       triggerType: z.string().min(1).max(60),
-      triggerConfig: z.record(z.string(), z.unknown()).default({}),
-      conditions: z.array(z.record(z.string(), z.unknown())).max(10).default([]),
+      triggerConfig: z.record(z.string(), z.unknown()).prefault({}),
+      conditions: z.array(z.record(z.string(), z.unknown())).max(10).prefault([]),
       actionType: z.string().min(1).max(60),
-      actionConfig: z.record(z.string(), z.unknown()).default({}),
+      actionConfig: z.record(z.string(), z.unknown()).prefault({}),
     }),
     permission: 'automation.manage',
     brandScope: 'required',
@@ -330,7 +330,7 @@ export const COPILOT_TOOLS = [
       objective: z.enum(['AWARENESS', 'ENGAGEMENT', 'TRAFFIC', 'LEADS', 'RETENTION', 'LAUNCH']),
       briefAr: z.string().max(2_000).optional(),
       briefEn: z.string().max(2_000).optional(),
-      channels: z.array(z.string().min(1).max(40)).max(10).default([]),
+      channels: z.array(z.string().min(1).max(40)).max(10).prefault([]),
       startDate: z.string().date().optional(),
       endDate: z.string().date().optional(),
     }),
@@ -627,36 +627,47 @@ export function describeArguments(schema: z.ZodTypeAny): string {
   return describe(schema, 0);
 }
 
+/** The v4 definition every zod schema carries (D-624: zod v4 reads `_zod.def`). */
+type ZodDef = { readonly type: string } & Readonly<Record<string, unknown>>;
+const defOf = (schema: z.ZodTypeAny): ZodDef =>
+  (schema as unknown as { _zod: { def: ZodDef } })._zod.def;
+
+function isUuid(def: ZodDef): boolean {
+  if (def['format'] === 'uuid') return true;
+  const checks =
+    (def['checks'] as readonly { _zod?: { def?: { format?: string } } }[] | undefined) ?? [];
+  return checks.some((check) => check._zod?.def?.format === 'uuid');
+}
+
 function describe(schema: z.ZodTypeAny, depth: number): string {
-  const def = schema._def as { typeName?: string } & Record<string, unknown>;
-  switch (def.typeName) {
-    case 'ZodOptional':
-    case 'ZodNullable':
-    case 'ZodDefault':
-    case 'ZodCatch':
-    case 'ZodReadonly':
-      return describe((def['innerType'] as z.ZodTypeAny) ?? z.unknown(), depth);
-    case 'ZodEffects':
-      return describe(def['schema'] as z.ZodTypeAny, depth);
-    case 'ZodPipeline':
+  const def = defOf(schema);
+  switch (def.type) {
+    case 'optional':
+    case 'nullable':
+    case 'default':
+    case 'prefault':
+    case 'catch':
+    case 'readonly':
+      return describe((def['innerType'] as z.ZodTypeAny | undefined) ?? z.unknown(), depth);
+    case 'pipe':
       return describe(def['in'] as z.ZodTypeAny, depth);
-    case 'ZodString': {
-      const checks = (def['checks'] as { kind: string }[] | undefined) ?? [];
-      return checks.some((check) => check.kind === 'uuid') ? 'uuid' : 'string';
-    }
-    case 'ZodNumber':
+    case 'string':
+      return isUuid(def) ? 'uuid' : 'string';
+    case 'number':
       return 'number';
-    case 'ZodBoolean':
+    case 'boolean':
       return 'boolean';
-    case 'ZodDate':
+    case 'date':
       return 'ISO date-time string';
-    case 'ZodLiteral':
-      return JSON.stringify(def['value']);
-    case 'ZodEnum':
-      return (def['values'] as string[]).map((value) => JSON.stringify(value)).join('|');
-    case 'ZodArray':
-      return `${describe(def['type'] as z.ZodTypeAny, depth)}[]`;
-    case 'ZodObject': {
+    case 'literal':
+      return (def['values'] as readonly unknown[]).map((value) => JSON.stringify(value)).join('|');
+    case 'enum':
+      return Object.values(def['entries'] as Record<string, unknown>)
+        .map((value) => JSON.stringify(value))
+        .join('|');
+    case 'array':
+      return `${describe(def['element'] as z.ZodTypeAny, depth)}[]`;
+    case 'object': {
       if (depth > 2) return 'object';
       const shape = (schema as z.ZodObject<z.ZodRawShape>).shape;
       const fields = Object.entries(shape).map(([key, value]) => {

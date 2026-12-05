@@ -1,0 +1,8 @@
+[
+  {
+    "id": "GHSA-7589-6fvf-x4pw",
+    "package": "effect",
+    "reason": "ReDoS in Schema.TemplateLiteral, reached only through the Prisma CLI's config loader (prisma > @prisma/config) on our own config, never customer input (D-613). Follows Prisma's release.",
+    "reviewBy": "2027-03-01"
+  }
+]

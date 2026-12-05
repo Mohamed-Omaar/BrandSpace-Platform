@@ -326,6 +326,86 @@ describe('PR A · the adapter speaks conversation, tools and images', () => {
   });
 });
 
+describe('a reply stopped at the output limit, when the caller keeps it (owner, 2026-11-29)', () => {
+  const ask = (onDelta?: (text: string) => void) =>
+    adapter.generateText(
+      {
+        modelKey: 'm',
+        prompt: 'x',
+        maxOutputTokens: 5,
+        conversation: [{ role: 'user', text: 'x' }],
+        acceptTruncated: true,
+        ...(onDelta ? { onDelta } : {}),
+      },
+      ctx(),
+    );
+
+  it('streamed: the text comes back, marked truncated', async () => {
+    script = [
+      {
+        status: 200,
+        type: 'text/event-stream',
+        chunks: [
+          sse([
+            { choices: [{ delta: { content: 'خطة الأسبوع جاهزة. الاثن' } }] },
+            { choices: [{ delta: {}, finish_reason: 'length' }] },
+          ]),
+        ],
+      },
+    ];
+    const pieces: string[] = [];
+    const result = await ask((text) => pieces.push(text));
+    expect(result).toMatchObject({ text: 'خطة الأسبوع جاهزة. الاثن', truncated: true });
+    expect(pieces.join('')).toBe('خطة الأسبوع جاهزة. الاثن');
+  });
+
+  it('whole answer: the text comes back, marked truncated', async () => {
+    script = [
+      {
+        status: 200,
+        chunks: [
+          JSON.stringify({
+            model: 'm',
+            choices: [{ finish_reason: 'length', message: { content: 'The week is pla' } }],
+            usage: { prompt_tokens: 3, completion_tokens: 5 },
+          }),
+        ],
+      },
+    ];
+    expect(await ask()).toMatchObject({ text: 'The week is pla', truncated: true });
+  });
+
+  it('a tool call cut off is still refused: its arguments are incomplete', async () => {
+    script = [
+      {
+        status: 200,
+        type: 'text/event-stream',
+        chunks: [
+          sse([
+            {
+              choices: [
+                {
+                  delta: {
+                    tool_calls: [
+                      {
+                        index: 0,
+                        id: 'c1',
+                        function: { name: 'calendar__read', arguments: '{"fr' },
+                      },
+                    ],
+                  },
+                  finish_reason: 'length',
+                },
+              ],
+            },
+          ]),
+        ],
+      },
+    ];
+    await expect(ask(() => {})).rejects.toMatchObject({ name: 'ProviderTruncatedError' });
+  });
+});
+
 describe('reasoning · what the provider is sent (owner, 2026-11-12)', () => {
   const answer = {
     status: 200,

@@ -78,6 +78,11 @@ export async function listMediaOptions(input: {
       limit: input.limit ?? 60,
     });
 
+    // D-617 — one query for the page's thumbnails.
+    const thumbnails = await download.derivativesFor(
+      page.items.map((asset) => asset.id),
+      'THUMBNAIL',
+    );
     return Promise.all(
       page.items
         // D-286: a lapsed licence is not offered, exactly as publishing refuses it.
@@ -88,10 +93,10 @@ export async function listMediaOptions(input: {
             !rightsLapsed(asset.rightsExpiryAt),
         )
         .map(async (asset): Promise<MediaOption> => {
-          const token = await download
-            .grantFor({ assetId: asset.id, actor, disposition: 'inline' })
-            .then((issued) => issued.grant.token)
-            .catch(() => null);
+          // B1 — from the row already loaded: no second read per tile.
+          const token =
+            download.inlineGrantForLoaded(asset, actor, thumbnails.get(asset.id) ?? null)?.token ??
+            null;
           return {
             id: asset.id,
             name: asset.name,

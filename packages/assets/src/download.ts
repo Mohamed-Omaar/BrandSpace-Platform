@@ -1,4 +1,4 @@
-import type { Asset, TenantScopedClient } from '@brandspace/database';
+import type { Asset, AssetDerivativeKind, TenantScopedClient } from '@brandspace/database';
 import type { DownloadDisposition, DownloadGrant, DownloadGrantIssuer } from '@brandspace/storage';
 import { assetBrandScopeFilter, assertPermission, type AssetActor } from './actor';
 import { assetNotFound, assetNotUsable } from './errors';
@@ -34,6 +34,12 @@ export interface AssetDownloadServiceOptions {
   readonly policy: AssetPolicy;
   readonly issuer: DownloadGrantIssuer;
 }
+
+/**
+ * B1 — how long an on-screen image keeps the same URL (the grant's expiry is
+ * rounded up to this window), so the browser reuses the image it has.
+ */
+export const INLINE_SHARE_WINDOW_SECONDS = 600;
 
 export class AssetDownloadService {
   readonly #db: TenantScopedClient;
@@ -77,6 +83,10 @@ export class AssetDownloadService {
       workspaceId: this.#workspaceId,
       ttlSeconds: this.#policy.download.grantTtlSeconds,
       disposition: input.disposition,
+      // B1 — an image on screen keeps one URL for a while, so it is cached.
+      ...(input.disposition === 'inline'
+        ? { shareWindowSeconds: INLINE_SHARE_WINDOW_SECONDS }
+        : {}),
       /*
        * THE TYPE IS THE ONE THE SIGNATURE PROVED AT UPLOAD, pinned into the
        * grant. Serving a stored value rather than sniffing at read time means a
@@ -87,6 +97,64 @@ export class AssetDownloadService {
     });
 
     return { asset, grant };
+  }
+
+  /**
+   * B1 — AN INLINE GRANT FOR A ROW THE CALLER ALREADY LOADED, with the same
+   * checks `grantFor` makes (permission, deleted, selectable, the brand scope)
+   * but no second read of the row. For a page that lists assets and shows
+   * each one: one query for the page, not one per tile.
+   */
+  inlineGrantForLoaded(
+    asset: Pick<
+      Asset,
+      'storageKey' | 'mimeType' | 'brandId' | 'status' | 'scanStatus' | 'deletedAt' | 'workspaceId'
+    >,
+    actor: AssetActor,
+    /**
+     * Owner, 2026-12-02 (D-617) — a derivative of THIS asset (from
+     * `derivativesFor`) to serve in its place: the same checks on the asset,
+     * the derivative's own bytes and type.
+     */
+    derivative?: LoadedDerivative | null,
+  ): DownloadGrant | null {
+    assertPermission(actor, 'assets.read');
+    if (asset.workspaceId !== this.#workspaceId) return null;
+    if (asset.deletedAt !== null || !isSelectable(asset)) return null;
+    if (
+      actor.brandScope.length > 0 &&
+      asset.brandId !== null &&
+      !actor.brandScope.includes(asset.brandId)
+    ) {
+      return null;
+    }
+    return this.#issuer.issue({
+      storageKey: derivative?.storageKey ?? asset.storageKey,
+      workspaceId: this.#workspaceId,
+      ttlSeconds: this.#policy.download.grantTtlSeconds,
+      disposition: 'inline',
+      contentType: derivative?.mimeType ?? asset.mimeType,
+      shareWindowSeconds: INLINE_SHARE_WINDOW_SECONDS,
+    });
+  }
+
+  /**
+   * Owner, 2026-12-02 (D-617) — ONE QUERY FOR A PAGE OF TILES: the derivative
+   * of the given kind for each asset that has one. Row-level security keeps
+   * it to this workspace; the grant still checks the asset itself.
+   */
+  async derivativesFor(
+    assetIds: readonly string[],
+    kind: AssetDerivativeKind,
+  ): Promise<ReadonlyMap<string, LoadedDerivative>> {
+    if (assetIds.length === 0) return new Map();
+    const rows = await this.#db.assetDerivative.findMany({
+      where: { assetId: { in: [...new Set(assetIds)] }, kind },
+      select: { assetId: true, storageKey: true, mimeType: true },
+    });
+    return new Map(
+      rows.map((row) => [row.assetId, { storageKey: row.storageKey, mimeType: row.mimeType }]),
+    );
   }
 
   /**
@@ -127,4 +195,10 @@ export class AssetDownloadService {
       contentType: version.mimeType,
     });
   }
+}
+
+/** A derivative's bytes, as `inlineGrantForLoaded` serves them. */
+export interface LoadedDerivative {
+  readonly storageKey: string;
+  readonly mimeType: string;
 }

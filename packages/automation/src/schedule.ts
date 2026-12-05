@@ -23,7 +23,7 @@ import { z } from 'zod';
 /** The `SCHEDULED_TIME` trigger configuration, as the registry parses it. */
 export const scheduledTimeConfigSchema = z.object({
   /** 0 = Sunday. EMPTY MEANS EVERY DAY, which is what the UI's default says. */
-  daysOfWeek: z.array(z.number().int().min(0).max(6)).max(7).default([]),
+  daysOfWeek: z.array(z.number().int().min(0).max(6)).max(7).prefault([]),
   hourLocal: z.number().int().min(0).max(23),
 });
 

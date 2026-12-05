@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { OwnGoal } from './own-goal';
 import type { ReactNode } from 'react';
-import { localizedFrom, areaDefinition } from '@brandspace/brand-brain';
+import { localizedFrom, areaDefinition, websiteHostOf } from '@brandspace/brand-brain';
 import { TenantOnboardingPolicySource } from '@brandspace/onboarding';
 import { countryOptions, currentEnvironment } from '@brandspace/shared';
 import { inWorkspace, requireWorkspace } from '../../../server/customer-context';
@@ -27,7 +27,7 @@ import {
 } from '../../../i18n/messages';
 import { CustomerBanner } from '../../../components/workspace-shell';
 import { SetupFooter, SetupFrame } from '../../../components/setup-frame';
-import { uploadSourceAction } from '../brand-brain/actions';
+import { readWebsiteAction, uploadSourceAction } from '../brand-brain/actions';
 import { connectAccountAction } from '../integrations/actions';
 import { ChannelMark } from '../calendar/prototype-calendar';
 import {
@@ -47,7 +47,7 @@ import { issuePreviewToken } from '../../../server/media-picker';
 import { assetUploadRules, sourceUploadRules } from '../../../server/upload-rules';
 import { sourceFailureText } from '../../../server/source-failure';
 import { UploadForm, type UploadTexts } from '../../../components/upload-field';
-import { RefreshWhile } from '../../../components/refresh-while';
+import { PendingWatch } from '../../../components/pending-watch';
 import { IndustryField } from '../../../components/industry-field';
 import { SetupBrandLanguages } from '../../../components/setup-brand-languages';
 import { SubmitButton } from '../../../components/pending-submit';
@@ -574,7 +574,9 @@ export default async function OnboardingPage({
                   </span>
                 </div>
               )}
-              <RefreshWhile active={logoNow?.state === 'checking' && logoReady === null} />
+              {logoNow?.state === 'checking' && logoReady === null && pendingLogo ? (
+                <PendingWatch locale={locale} assets={[pendingLogo]} />
+              ) : null}
               {logoReady ? (
                 <LogoAttach
                   action={attachSetupLogoAction}
@@ -814,7 +816,7 @@ export default async function OnboardingPage({
     }
   } else if (brand && (view === 'learn' || view === 'review')) {
     /* ---------------------------------------------------- teach (learn + review) */
-    const [sources, candidates] = await Promise.all([
+    const [sources, candidates, website] = await Promise.all([
       inBrandBrain(workspace.workspaceId, ({ db }) =>
         db.brandSourceDocument.findMany({
           where: { brandId: brand.id, deletedAt: null },
@@ -849,6 +851,10 @@ export default async function OnboardingPage({
             }),
           )
         : Promise.resolve([]),
+      // Owner, 2026-12-02 — the address the Brand step saved, for "Read my website".
+      inBrandBrain(workspace.workspaceId, ({ db }) =>
+        db.brand.findFirst({ where: { id: brand.id }, select: { websiteUrl: true } }),
+      ).then((row) => websiteHostOf(row?.websiteUrl)),
     ]);
     const pending = candidates.filter((candidate) => candidate.status === 'PENDING');
     const reading = sources.filter(
@@ -865,11 +871,48 @@ export default async function OnboardingPage({
     body = (
       <section className="bsp-wz-body bsp-wz-scroll" data-testid="setup-learn">
         {/*
-          The prototype's two sources: "Read my website" is post-launch
-          (D-468 (b)), so the one source is "Upload files" — the Brand Brain's
-          own upload, back to this step.
+          The prototype's two sources (`Auth.dc.html` lines 147–150): "Read my
+          website" (owner, 2026-12-02: no longer post-launch, D-618) and "Upload
+          files". Both are the Brand Brain's own actions, back to this step;
+          what either finds waits below for review, and nothing is saved
+          without it.
         */}
         <div className="bsp-wz-tiles">
+          {sourceRules ? (
+            website ? (
+              <form
+                action={readWebsiteAction}
+                className="bsp-wz-upform"
+                data-testid="setup-website-form"
+              >
+                <input type="hidden" name="locale" value={locale} />
+                <input type="hidden" name="brandId" value={brand.id} />
+                <input type="hidden" name="returnTo" value="/onboarding" />
+                <input type="hidden" name="step" value="learn" />
+                <SubmitButton
+                  className="bsp-wz-tile"
+                  pendingLabel={<span className="bsp-wz-tile-t">{t('bb.website.reading')}</span>}
+                  data-testid="setup-read-website"
+                >
+                  <span className="bsp-wz-tile-t">{t('setup.wz.teach.site')}</span>
+                  <span
+                    className="bsp-wz-tile-s bsp-ltr"
+                    dir="ltr"
+                    data-testid="setup-website-host"
+                  >
+                    {website}
+                  </span>
+                </SubmitButton>
+              </form>
+            ) : (
+              <div className="bsp-wz-tile" data-testid="setup-website-missing">
+                <span className="bsp-wz-tile-t">{t('setup.wz.teach.site')}</span>
+                <a className="bsp-wz-tile-s" href={href('brand')}>
+                  {t('setup.wz.teach.siteMissing')}
+                </a>
+              </div>
+            )
+          ) : null}
           {sourceRules ? (
             <UploadForm
               action={uploadSourceAction}
@@ -924,7 +967,12 @@ export default async function OnboardingPage({
             ))}
           </ul>
         ) : null}
-        <RefreshWhile active={reading > 0} />
+        <PendingWatch
+          locale={locale}
+          sources={sources
+            .filter((source) => source.status === 'PROCESSING' || source.status === 'UPLOADED')
+            .map((source) => source.id)}
+        />
         {reading > 0 ? note(t('setup.learn.processing'), 'setup-processing') : null}
         {candidates.length > 0 && pending.length === 0 && read && reading === 0
           ? note(

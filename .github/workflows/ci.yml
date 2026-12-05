@@ -117,6 +117,34 @@ jobs:
         run: pnpm gate:isolation
 
   # ---------------------------------------------------------------------------
+  # D-620 (owner, 2026-12-03): the dependency audit. `pnpm audit --prod` against
+  # the reviewed allowlist (scripts/deps/audit-allowlist.json): a high or
+  # critical advisory not on it fails, and so does an entry past its review
+  # date. Moderate and low are listed in the log. An audit that cannot reach
+  # the registry fails too: no answer is not a pass.
+  # ---------------------------------------------------------------------------
+  dependency-audit:
+    name: Dependency audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: pnpm/action-setup@v5
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: No unreviewed high or critical advisory in a production dependency
+        run: pnpm deps:audit
+
+  # ---------------------------------------------------------------------------
   # Unit tests. No database CONNECTION required — but the generated Prisma client
   # must exist, because unit tests import packages whose module graph reaches
   # @prisma/client (packages/config re-exports its service, which takes a client

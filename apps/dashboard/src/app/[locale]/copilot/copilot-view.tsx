@@ -20,7 +20,8 @@ import {
   type CopilotProposedAction,
   type CopilotToolRun,
 } from '@brandspace/ui';
-import { messages as catalogue, statusMessage, type MessageKey } from '../../../i18n/messages';
+import type { MessageKey } from '../../../i18n/messages';
+import { useStatusMessage, useWords } from '../../../i18n/words-context';
 import { type DateFormatterLike, whenFormatter } from '../../../server/prototype-dates';
 import { aiLimitMessage } from '../../../components/ai-limit';
 import { ConversationFoot, ConversationTools } from './conversation-tools';
@@ -296,7 +297,9 @@ export function CopilotView({
    * function. A server component may pass this client component only
    * SERIALIZABLE props, and a translator is a closure.
    */
-  const dictionary = locale === 'ar' ? catalogue.ar : catalogue.en;
+  const words = useWords();
+  const statusMessage = useStatusMessage();
+  const dictionary = words.dictionary;
   const t = (key: MessageKey): string => dictionary[key];
   /** A key that may not exist (a machine value's label): the value itself if not. */
   const tOr = (key: string, fallback: string): string =>
@@ -361,6 +364,15 @@ export function CopilotView({
   // PR B — the turn under way, for Stop; and how many were stopped.
   const [turn, setTurn] = useState<{ sessionId: string; idempotencyKey: string } | null>(null);
   const [stops, setStops] = useState(0);
+  /*
+   * 2026-11-29 (owner) — A STREAMED REPLY NEVER DISAPPEARS. What arrived of
+   * the answer, kept beside the state so the end of the turn can read it; the
+   * last words sent, for Try again; and how many times they were tried, so a
+   * retry is a new turn (a new key), never a replay of the failed one.
+   */
+  const streamedRef = useRef('');
+  const lastSentRef = useRef<string | null>(null);
+  const [retries, setRetries] = useState(0);
   const [turnStartedAt, setTurnStartedAt] = useState(0);
   // PR 2 (D-598): a turn is "Thinking…"; only a confirmed plan is "Working on the plan…".
   const [waitingFor, setWaitingFor] = useState<'reply' | 'plan'>('reply');
@@ -526,10 +538,16 @@ export function CopilotView({
         ? `${body}\n${t('copilot.imagesAttached').replace('{n}', String(images))}`
         : body;
     }
+    return body;
+  };
+
+  /** "Worked on: …" — its own line above the answer, never inside its text. */
+  const workedNote = (row: HistoryRow): string | undefined => {
+    if (row.role === 'USER') return undefined;
     const worked = (row.activity?.worked ?? []).filter((entry) => entry.state === 'done');
-    if (worked.length === 0) return body;
+    if (worked.length === 0) return undefined;
     const list = [...new Set(worked.map((entry) => tOr(`copilot.worked.${entry.key}`, entry.key)))];
-    return `${t('copilot.workedOn').replace('{list}', list.join(' · '))}\n\n${body}`;
+    return t('copilot.workedOn').replace('{list}', list.join(' · '));
   };
 
   const shown: CopilotMessage[] = [];
@@ -547,6 +565,7 @@ export function CopilotView({
             id: row.id,
             author: row.role === 'USER' ? 'user' : 'assistant',
             text: row.purged ? t('copilot.purged') : historyText(row),
+            ...(row.purged ? {} : { note: workedNote(row) }),
           },
     );
   }
@@ -557,7 +576,7 @@ export function CopilotView({
         ...messages,
         // PR A (D-605) — the answer, word by word, while it arrives.
         ...(busy && streamText !== ''
-          ? [{ id: 'a-streaming', author: 'assistant' as const, text: streamText }]
+          ? [{ id: 'a-streaming', author: 'assistant' as const, text: streamText, streaming: true }]
           : []),
       ];
 
@@ -570,8 +589,11 @@ export function CopilotView({
    * back as the existing plan card. Stop aborts the stream: the running model
    * call is cancelled and nothing is charged.
    */
-  const propose = async (): Promise<void> => {
-    if (request.trim().length === 0 || busy) return;
+  const propose = async (again?: string): Promise<void> => {
+    const sentText = again ?? request;
+    if (sentText.trim().length === 0 || busy) return;
+    const attempt = again !== undefined ? retries + 1 : retries;
+    if (again !== undefined) setRetries(attempt);
     setBusy(true);
     setTurnStartedAt(Date.now());
     setWaitingFor('reply');
@@ -581,16 +603,19 @@ export function CopilotView({
     setPlan(null);
     setToken(null);
     setStreamText('');
+    streamedRef.current = '';
     setRuns([]);
     setMade([]);
     const controller = new AbortController();
     streamAbort.current = controller;
     let stopped = false;
+    let failed = false;
     try {
       const active = await openSession();
       if (!active) return;
-      const sent = request;
-      const images = chatImages;
+      const sent = sentText;
+      lastSentRef.current = sent;
+      const images = again !== undefined ? [] : chatImages;
       setMessages((current) => [
         ...current,
         {
@@ -605,7 +630,7 @@ export function CopilotView({
       // ONE KEY PER REQUEST TEXT ON THIS PAGE, so a double click replays the
       // first turn rather than paying for a second. A stopped turn moves the
       // counter, so asking again is a new turn.
-      const idempotencyKey = `copilot:${active}:${pageNonce}:${digest(sent)}:${stops}`;
+      const idempotencyKey = `copilot:${active}:${pageNonce}:${digest(sent)}:${stops}:${attempt}`;
       setTurn({ sessionId: active, idempotencyKey });
       setRequest('');
       setChatImages([]);
@@ -652,9 +677,18 @@ export function CopilotView({
             case 'delta':
               if (typeof data['text'] === 'string') {
                 const piece = data['text'];
+                streamedRef.current += piece;
                 setStreamText((current) => current + piece);
               }
               break;
+            case 'reset': {
+              // A retry starts its answer again: keep only what came before
+              // it, so no text is ever shown twice.
+              const keep = typeof data['keep'] === 'number' ? data['keep'] : 0;
+              streamedRef.current = streamedRef.current.slice(0, keep);
+              setStreamText((current) => current.slice(0, keep));
+              break;
+            }
             case 'activity': {
               const key = String(data['key'] ?? '');
               const state = data['state'] as AgentRun['status'];
@@ -700,6 +734,7 @@ export function CopilotView({
               stopped = true;
               break;
             case 'error': {
+              failed = true;
               const code = typeof data['code'] === 'string' ? data['code'] : 'INTERNAL';
               if (code === 'NOT_FOUND') setSessionId(null);
               setErrorCode(code);
@@ -721,8 +756,21 @@ export function CopilotView({
           ...current,
           { id: `a-${current.length}`, author: 'assistant', text: t('copilot.stopped') },
         ]);
+      } else if (failed && streamedRef.current.trim() !== '') {
+        // The words that arrived stay on the page, marked: never a vanished reply.
+        const kept = streamedRef.current;
+        setMessages((current) => [
+          ...current,
+          {
+            id: `a-${current.length}`,
+            author: 'assistant',
+            text: kept,
+            note: t('copilot.notSaved'),
+          },
+        ]);
       }
       streamAbort.current = null;
+      streamedRef.current = '';
       setStreamText('');
       setBusy(false);
     }
@@ -976,8 +1024,24 @@ export function CopilotView({
             { 'ai.limit.daily': t('ai.limit.daily'), 'ai.limit.monthly': t('ai.limit.monthly') },
             locale,
           ) ??
-            statusMessage(errorCode, locale) ??
+            (errorDetails?.['reason'] === 'answer_not_saved' && errorDetails['refunded'] === true
+              ? t('copilot.notSavedRefunded')
+              : null) ??
+            statusMessage(errorCode) ??
             t('copilot.failed')}
+          {lastSentRef.current && !busy ? (
+            <>
+              {' '}
+              <button
+                type="button"
+                className="bsp-btn bsp-sm"
+                data-testid="copilot-retry"
+                onClick={() => void propose(lastSentRef.current ?? undefined)}
+              >
+                {t('copilot.retry')}
+              </button>
+            </>
+          ) : null}
         </Banner>
       ) : null}
       {plan && steps.length === 0 ? (
@@ -1039,7 +1103,7 @@ export function CopilotView({
               locale={locale}
               brandId={brand.id}
               canReview={sources?.review ?? false}
-              labels={sourceCardLabels(t, locale)}
+              labels={sourceCardLabels(t, statusMessage)}
               onDone={() => undefined}
             />
           ) : null}
@@ -1421,7 +1485,7 @@ export function CopilotView({
                   locale={locale}
                   brandId={brand.id}
                   canReview={sources.review}
-                  labels={sourceCardLabels(t, locale)}
+                  labels={sourceCardLabels(t, statusMessage)}
                   onAdded={() => setFileAdded(true)}
                   onDone={() => setAttached(null)}
                 />
@@ -1775,7 +1839,10 @@ function digest(value: string): string {
 }
 
 /** PR B — the Add card's words, in the reader's language. */
-function sourceCardLabels(t: (key: MessageKey) => string, locale: string): SourceCardLabels {
+function sourceCardLabels(
+  t: (key: MessageKey) => string,
+  statusMessage: (code: string) => string | null,
+): SourceCardLabels {
   return {
     askTitle: t('copilot.source.askTitle'),
     askBody: t('copilot.source.askBody'),
@@ -1806,7 +1873,7 @@ function sourceCardLabels(t: (key: MessageKey) => string, locale: string): Sourc
     websiteAsk: t('copilot.website.ask'),
     websiteBody: t('copilot.website.body'),
     websiteRead: t('copilot.website.read'),
-    websiteFailure: (code) => statusMessage(code, locale) ?? t('copilot.website.failed'),
+    websiteFailure: (code) => statusMessage(code) ?? t('copilot.website.failed'),
     rejectAll: t('copilot.source.rejectAll'),
     rejected: t('copilot.source.rejected'),
     alreadyAdded: t('copilot.source.alreadyAdded'),

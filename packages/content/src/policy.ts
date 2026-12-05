@@ -108,7 +108,7 @@ export const contentPolicySchema = z.object({
       windowDays: z.number().int().min(7).default(90),
       snoozeDays: z.number().int().min(1).default(30),
     })
-    .default({
+    .prefault({
       preferenceMinObservations: 4,
       preferenceMinPosts: 3,
       workflowMinRepeats: 4,

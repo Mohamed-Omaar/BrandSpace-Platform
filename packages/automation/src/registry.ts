@@ -115,7 +115,7 @@ export interface TriggerDefinition {
   readonly messageKey: string;
 }
 
-const emptyConfig = z.object({}).default({});
+const emptyConfig = z.object({}).prefault({});
 
 /**
  * PHASE 2B-3 PR 3 — WHAT THE TIMED G13 EVENTS MEAN, held here and nowhere else.
@@ -342,7 +342,7 @@ export const AUTOMATION_TRIGGERS = [
     type: 'SCHEDULED_TIME',
     config: z.object({
       /** 0 = Sunday. Empty means every day. */
-      daysOfWeek: z.array(z.number().int().min(0).max(6)).max(7).default([]),
+      daysOfWeek: z.array(z.number().int().min(0).max(6)).max(7).prefault([]),
       /** Whole hour in the workspace's own zone. */
       hourLocal: z.number().int().min(0).max(23),
     }),
@@ -958,7 +958,7 @@ export const conditionSchema = z.object({
 });
 export type AutomationCondition = z.infer<typeof conditionSchema>;
 
-export const conditionsSchema = z.array(conditionSchema).max(20).default([]);
+export const conditionsSchema = z.array(conditionSchema).max(20).prefault([]);
 
 /**
  * PHASE 2B-3 (PR 1, Correction 1) — A TYPED PERMISSION REQUIREMENT.

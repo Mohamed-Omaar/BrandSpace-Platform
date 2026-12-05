@@ -6120,6 +6120,37 @@ span.bsp-cal-hol {
   font-size: var(--bsp-fs-12-5);
   color: var(--bs-lit-55555c);
 }
+/*
+ * Owner, 2026-12-02 — the result opens larger on a press, and "you can leave
+ * this page" has its own line under the progress line.
+ */
+.bsp-gen-open {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: zoom-in;
+}
+.bsp-gen-open > * {
+  width: 100%;
+  height: 100%;
+}
+.bsp-gen-open:focus-visible {
+  outline-offset: calc(-1 * var(--bsp-px-4));
+}
+.bsp-gen-lightbox {
+  display: block;
+  max-inline-size: 100%;
+  max-block-size: calc(var(--bs-dialog-max-block) - var(--bsp-rem-12));
+  margin-inline: auto;
+  object-fit: contain;
+  border-radius: calc(var(--bsp-px-14) * var(--bs-radius-scale));
+}
+.bsp-gen-leave,
+.bsp-st-leave {
+  display: block;
+  margin-block-start: var(--bsp-px-4);
+}
 .bsp-pill.bsp-gen-badge {
   position: absolute;
   top: var(--bsp-px-8);
@@ -8031,6 +8062,68 @@ img.bsp-pf-art {
   background: var(--bs-text-primary) !important;
   color: var(--bs-surface) !important;
 }
+/*
+ * A COPILOT ANSWER AS MARKDOWN (owner, 2026-11-14) — `packages/ui/src/markdown.tsx`.
+ * Paragraphs and lists get room between them; bullets and numbers sit at the
+ * START of the line (the right in Arabic) through logical properties; every
+ * colour follows the bubble's own (`currentColor`), so light and dark both hold.
+ */
+.bs-md {
+  display: grid;
+  gap: var(--bsp-px-8);
+  min-inline-size: 0;
+}
+.bs-md > p,
+.bs-md > ul,
+.bs-md > ol,
+.bs-md > .bs-md-h {
+  margin: 0;
+}
+.bs-md > ul,
+.bs-md > ol {
+  padding-inline-start: var(--bsp-px-20);
+  display: grid;
+  gap: var(--bsp-px-4);
+}
+.bs-md > ul {
+  list-style: disc;
+}
+.bs-md > ol {
+  list-style: decimal;
+}
+.bs-md li::marker {
+  color: var(--bs-brand-purple);
+}
+.bs-md > .bs-md-h {
+  font-size: var(--bsp-fs-14-5);
+  font-weight: 700;
+  line-height: 1.35;
+}
+.bs-md strong {
+  font-weight: 700;
+}
+.bs-md a {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--bs-brand-purple);
+  text-underline-offset: var(--bsp-px-2);
+  overflow-wrap: anywhere;
+}
+.bs-md code {
+  font-family: var(--bs-font-mono);
+  font-size: var(--bsp-fs-12-5);
+  padding-inline: var(--bsp-px-4);
+  border-radius: calc(var(--bsp-px-4) * var(--bs-radius-scale));
+  background: var(--bs-border);
+}
+.bs-cpb-plain {
+  white-space: pre-wrap;
+}
+.bs-cpb-note {
+  display: block;
+  font-size: var(--bsp-fs-12);
+  color: var(--bs-text-secondary);
+}
 .bsp-cp .bs-cpb-foot {
   order: 3;
   position: sticky;
@@ -8071,15 +8164,22 @@ img.bsp-pf-art {
 :is(.bsp-cp, .bsp-cpp) .bs-cpb-compose textarea {
   flex-grow: 1;
   min-inline-size: 0;
-  block-size: var(--bsp-px-41) !important;
+  /* Owner, 2026-12-02: one line to start, growing to five
+     (`useGrowingComposer` sets the height), and never a resize handle — the
+     field rule's `resize: vertical` used to win on specificity. */
+  block-size: var(--bs-cpb-grow, var(--bsp-px-41)) !important;
   min-block-size: 0 !important;
-  resize: none;
+  resize: none !important;
+  overflow-y: hidden;
   border: 1px solid var(--bs-field-edge-quiet) !important;
   background: var(--bs-lit-f5f5f7) !important;
   border-radius: calc(var(--bsp-px-12) * var(--bs-radius-scale)) !important;
   padding: var(--bsp-px-10) var(--bsp-px-12) !important;
   font-size: var(--bsp-fs-13-5) !important;
   line-height: 1.4 !important;
+}
+:is(.bsp-cp, .bsp-cpp) .bs-cpb-compose textarea[data-overflow] {
+  overflow-y: auto;
 }
 :is(.bsp-cp, .bsp-cpp) .bs-cpb-send {
   gap: var(--bsp-px-8) !important;
@@ -14210,4 +14310,27 @@ select.bs-select.bsp-chevron {
 }
 .bs-cp-open:hover {
   background: var(--bs-surface-soft);
+}
+
+/*
+ * B2 — A PAGE ON ITS WAY (`CustomerPageLoading`): the panel's own cards as
+ * skeletons, in the old panel's place; the old panel is hidden, not removed.
+ *
+ * Owner, 2026-12-02: the old panel can also stand inside the page shell's own
+ * two pass-through boxes (`.bs-frame-pass`, `display: contents`) — the page
+ * loaded first, before the layout took the rail over. It was not hidden then,
+ * so the loading panel fell into a second grid row, under the rail and
+ * outside the content area. Both places are named.
+ */
+.bs-shell[data-nav-away] > .bs-panel:not(.bsp-loading-panel),
+.bs-shell[data-nav-away] > .bs-frame-pass > .bs-frame-pass > .bs-panel:not(.bsp-loading-panel) {
+  display: none;
+}
+.bsp-loading-page {
+  display: grid;
+  gap: var(--bsp-px-22);
+  align-content: start;
+}
+.bsp-loading-card {
+  padding: var(--bsp-px-22);
 }

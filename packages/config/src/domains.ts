@@ -86,7 +86,7 @@ const aiProvidersSchema = z.object({
         privacyReviewRef: z.string().nullable().default(null),
       }),
     )
-    .default([]),
+    .prefault([]),
   /**
    * D-573 — THE OWNER'S ALLOW-LIST of AI provider hosts beyond each adapter's
    * official one (a regional endpoint, a proxy the owner runs). Exact host
@@ -100,7 +100,7 @@ const aiProvidersSchema = z.object({
         .max(253)
         .regex(/^[a-z0-9.-]+$/),
     )
-    .default([]),
+    .prefault([]),
 });
 
 /**
@@ -253,7 +253,7 @@ const aiModelsSchema = z.object({
          * model that is not declared here even when an operator names it in a
          * route, primary or fallback alike (§7).
          */
-        capabilities: z.array(aiCapabilityKey).default([]),
+        capabilities: z.array(aiCapabilityKey).prefault([]),
 
         /* Feature declarations the capability requirements are checked against. */
         supportsVision: z.boolean().default(false),
@@ -276,7 +276,7 @@ const aiModelsSchema = z.object({
         contextWindowTokens: z.number().int().positive().nullable().default(null),
         maxOutputTokens: z.number().int().positive().nullable().default(null),
         /** BCP-47 tags the provider states the model handles well. */
-        languages: z.array(z.string()).default([]),
+        languages: z.array(z.string()).prefault([]),
 
         /**
          * How quick this model is, relative to the others in the catalogue.
@@ -352,7 +352,7 @@ const aiModelsSchema = z.object({
               maxAspectRatio: z.number().positive().max(100),
             }),
           ])
-          .default({ mode: 'fixed', sizes: ['1024x1024', '1536x1024', '1024x1536'] }),
+          .prefault({ mode: 'fixed', sizes: ['1024x1024', '1536x1024', '1024x1536'] }),
         audioCostPerSecondMicroMinor: z.number().int().nonnegative().nullable().default(null),
         audioCostPerCharacterMicroMinor: z.number().int().nonnegative().nullable().default(null),
 
@@ -372,7 +372,7 @@ const aiModelsSchema = z.object({
           .default(null),
       }),
     )
-    .default([]),
+    .prefault([]),
 });
 
 /**
@@ -458,12 +458,12 @@ const aiRoutingSchema = z.object({
         workspaceId: z.string().uuid().nullable().default(null),
         primaryModelKey: z.string().min(1),
         /** Ordered. Tried only for fallback-eligible error classes. */
-        fallbackModelKeys: z.array(z.string()).default([]),
+        fallbackModelKeys: z.array(z.string()).prefault([]),
         timeoutMs: z.number().int().positive().default(30_000),
         maxCostPerRequestMinor: z.number().int().nonnegative().nullable().default(null),
         priority: z.number().int().default(0),
-        parameters: aiRoutingParametersSchema.default({}),
-        retryPolicy: aiRoutingRetrySchema.default({}),
+        parameters: aiRoutingParametersSchema.prefault({}),
+        retryPolicy: aiRoutingRetrySchema.prefault({}),
         /*
          * Input moderation — docs/AI-GATEWAY.md §6 and §10.1.
          *
@@ -477,7 +477,7 @@ const aiRoutingSchema = z.object({
         moderationModelKey: z.string().nullable().default(null),
       }),
     )
-    .default([]),
+    .prefault([]),
 });
 
 /**
@@ -525,9 +525,9 @@ const aiCapabilityRoutesSchema = z.object({
          * profile choose".
          */
         primaryModelKey: z.string().nullable().default(null),
-        fallbackModelKeys: z.array(z.string()).max(2).default([]),
+        fallbackModelKeys: z.array(z.string()).max(2).prefault([]),
         timeoutMs: z.number().int().positive().max(600_000).default(30_000),
-        retryPolicy: aiRoutingRetrySchema.default({}),
+        retryPolicy: aiRoutingRetrySchema.prefault({}),
         maxCostPerRequestMinor: z.number().int().nonnegative().nullable().default(null),
         /** Ceiling on generated length, independent of the model maximum. */
         maxOutputTokens: z.number().int().positive().max(200_000).nullable().default(null),
@@ -537,7 +537,7 @@ const aiCapabilityRoutesSchema = z.object({
         latencyPreference: z.enum(['fastest', 'balanced', 'cheapest']).nullable().default(null),
       }),
     )
-    .default([]),
+    .prefault([]),
 });
 
 const aiBudgetLimitsSchema = z.object({
@@ -547,13 +547,13 @@ const aiBudgetLimitsSchema = z.object({
 });
 
 const aiBudgetsSchema = z.object({
-  defaults: aiBudgetLimitsSchema.default({}),
+  defaults: aiBudgetLimitsSchema.prefault({}),
   /**
    * Per-plan ceilings. A plan overrides a default FIELD BY FIELD, so raising
    * only the daily credit ceiling does not silently make concurrency
    * unlimited.
    */
-  perPlan: z.array(aiBudgetLimitsSchema.extend({ planKey: z.string().min(1) })).default([]),
+  perPlan: z.array(aiBudgetLimitsSchema.extend({ planKey: z.string().min(1) })).prefault([]),
   /**
    * D-573 (F-66) — THE PLATFORM-WIDE CEILING on what BrandSpace pays its AI
    * providers, across every workspace, per UTC day and per UTC month, in
@@ -569,7 +569,7 @@ const aiBudgetsSchema = z.object({
       providerCostPerMonthMicroMinor: z.number().int().nonnegative().nullable().default(null),
       currency: z.string().length(3).default('USD'),
     })
-    .default({}),
+    .prefault({}),
   /*
    * PR A2 (item 12, F-107) — ALERT THE OWNER WHEN A REQUEST OUTRUNS ITS
    * RESERVATION by more than this percentage of it. A customer is charged at
@@ -608,7 +608,7 @@ const aiCreditRulesSchema = z.object({
         marginImagePixels: z.number().int().positive().max(100_000_000).nullable().default(null),
       }),
     )
-    .default([]),
+    .prefault([]),
   /*
    * TWO MARGIN NUMBERS, AND THEY ARE NOT THE SAME THING (D-15, approved
    * 2026-09-13 at 65%).
@@ -721,7 +721,7 @@ const plansSchema = z.object({
               annualMinor: z.number().int().nonnegative(),
             }),
           )
-          .default([]),
+          .prefault([]),
         taxBehavior: z.enum(['inclusive', 'exclusive']).default('exclusive'),
         trialDays: z.number().int().nonnegative().default(0),
         /** D-09 approved a card-free trial; the field keeps it configurable. */
@@ -738,8 +738,8 @@ const plansSchema = z.object({
             policy: z.enum(['none', 'capped', 'full']).default('none'),
             capMultiplier: z.number().min(0).max(12).default(0),
           })
-          .default({ policy: 'none', capMultiplier: 0 }),
-        quotas: planQuotasSchema.default({}),
+          .prefault({ policy: 'none', capMultiplier: 0 }),
+        quotas: planQuotasSchema.prefault({}),
         addOns: z
           .array(
             z.object({
@@ -755,10 +755,10 @@ const plansSchema = z.object({
                     monthlyMinor: z.number().int().nonnegative(),
                   }),
                 )
-                .default([]),
+                .prefault([]),
             }),
           )
-          .default([]),
+          .prefault([]),
         /**
          * D-11: the MVP is `block` on every plan — a hard stop at zero with
          * prepaid top-ups and NO postpaid overage. The other modes stay in the
@@ -771,14 +771,14 @@ const plansSchema = z.object({
             pricePerCreditMinor: z.number().int().nonnegative().default(0),
             capCredits: z.number().int().nonnegative().nullable().default(null),
           })
-          .default({ mode: 'block', pricePerCreditMinor: 0, capCredits: null }),
+          .prefault({ mode: 'block', pricePerCreditMinor: 0, capCredits: null }),
         upgradeBehavior: z
           .object({
             timing: z.enum(['immediate', 'period_end']).default('immediate'),
             prorate: z.boolean().default(true),
             creditGrant: z.enum(['full', 'prorated', 'none']).default('prorated'),
           })
-          .default({ timing: 'immediate', prorate: true, creditGrant: 'prorated' }),
+          .prefault({ timing: 'immediate', prorate: true, creditGrant: 'prorated' }),
         /**
          * D-12: a downgrade NEVER deletes a customer resource. `read_only` is
          * the only value `validatePlans` accepts for `excessResources`; the
@@ -793,7 +793,7 @@ const plansSchema = z.object({
               .enum(['retain_until_expiry', 'forfeit'])
               .default('retain_until_expiry'),
           })
-          .default({
+          .prefault({
             timing: 'period_end',
             excessResources: 'read_only',
             excessCredits: 'retain_until_expiry',
@@ -801,7 +801,7 @@ const plansSchema = z.object({
         sortOrder: z.number().int().default(0),
       }),
     )
-    .default([]),
+    .prefault([]),
 });
 
 /**
@@ -821,7 +821,7 @@ const creditPolicySchema = z.object({
   /** D-12: soonest-expiring credits are consumed first. */
   consumptionOrder: z.literal('fifo_by_expiry').default('fifo_by_expiry'),
   /** Percentages of the monthly allowance. Default 20% and 5% per §12. */
-  lowBalanceThresholdPercents: z.array(z.number().int().min(0).max(100)).default([]),
+  lowBalanceThresholdPercents: z.array(z.number().int().min(0).max(100)).prefault([]),
   /** How long an unconfirmed reservation may live before the sweeper releases it. */
   reservationTimeoutSeconds: z.number().int().positive().max(86_400).default(900),
 });
@@ -837,7 +837,7 @@ const betaCohortsSchema = z.object({
         status: z.enum(['draft', 'active', 'closed']).default('draft'),
       }),
     )
-    .default([]),
+    .prefault([]),
 });
 
 const entitlementsSchema = z.object({
@@ -851,12 +851,12 @@ const entitlementsSchema = z.object({
         valueType: z.enum(['boolean', 'quota', 'enum']),
         defaultValue: z.union([z.boolean(), z.number(), z.string(), z.null()]).default(null),
         /** Allowed values when `valueType` is `enum`. */
-        enumValues: z.array(z.string()).default([]),
-        dependsOn: z.array(z.string()).default([]),
+        enumValues: z.array(z.string()).prefault([]),
+        dependsOn: z.array(z.string()).prefault([]),
         status: z.enum(['active', 'deprecated']).default('active'),
       }),
     )
-    .default([]),
+    .prefault([]),
   planEntitlements: z
     .array(
       z.object({
@@ -869,7 +869,7 @@ const entitlementsSchema = z.object({
         enumValue: z.string().nullable().default(null),
       }),
     )
-    .default([]),
+    .prefault([]),
 });
 
 const featureFlagsSchema = z.object({
@@ -880,17 +880,17 @@ const featureFlagsSchema = z.object({
         /** Kill switch wins over every other rule. */
         killSwitch: z.boolean().default(false),
         globalEnabled: z.boolean().nullable().default(null),
-        enabledForPlans: z.array(z.string()).default([]),
-        enabledForWorkspaces: z.array(z.string().uuid()).default([]),
-        disabledForWorkspaces: z.array(z.string().uuid()).default([]),
-        betaGroups: z.array(z.string()).default([]),
-        countries: z.array(z.string().length(2)).default([]),
+        enabledForPlans: z.array(z.string()).prefault([]),
+        enabledForWorkspaces: z.array(z.string().uuid()).prefault([]),
+        disabledForWorkspaces: z.array(z.string().uuid()).prefault([]),
+        betaGroups: z.array(z.string()).prefault([]),
+        countries: z.array(z.string().length(2)).prefault([]),
         activeFrom: z.string().datetime().nullable().default(null),
         activeUntil: z.string().datetime().nullable().default(null),
         percentageRollout: z.number().int().min(0).max(100).nullable().default(null),
       }),
     )
-    .default([]),
+    .prefault([]),
 });
 
 const usageLimitsSchema = z.object({
@@ -903,7 +903,7 @@ const usageLimitsSchema = z.object({
         maxRequests: z.number().int().positive(),
       }),
     )
-    .default([]),
+    .prefault([]),
 });
 
 // --- Brand Brain ------------------------------------------------------------
@@ -961,14 +961,14 @@ const contentStudioSchema = z.object({
           }),
         )
         .min(1)
-        .default([
+        .prefault([
           { key: 'msa', labelKey: 'content.dialect.msa', bcp47: 'ar' },
           { key: 'gulf', labelKey: 'content.dialect.gulf', bcp47: 'ar-SA' },
           { key: 'egyptian', labelKey: 'content.dialect.egyptian', bcp47: 'ar-EG' },
           { key: 'levantine', labelKey: 'content.dialect.levantine', bcp47: 'ar-LB' },
         ]),
     })
-    .default({})
+    .prefault({})
     .refine((value) => value.supported.some((d) => d.key === value.defaultKey), {
       message: 'The default dialect must be one of the supported dialects.',
       path: ['defaultKey'],
@@ -1049,7 +1049,7 @@ const contentStudioSchema = z.object({
         ),
     )
     .min(1)
-    .default([
+    .prefault([
       {
         key: 'instagram',
         labelKey: 'content.platform.instagram',
@@ -1102,7 +1102,7 @@ const contentStudioSchema = z.object({
       /** Ceiling on the customer's own brief, so a prompt cannot be unbounded. */
       maxBriefChars: z.number().int().min(50).max(20_000).default(2_000),
     })
-    .default({}),
+    .prefault({}),
 
   retention: z
     .object({
@@ -1120,7 +1120,7 @@ const contentStudioSchema = z.object({
        */
       minCustomerRetentionDays: z.number().int().min(1).max(365).default(7),
     })
-    .default({}),
+    .prefault({}),
 
   /**
    * The Content Calendar — Phase 5B-2's planning half.
@@ -1189,7 +1189,7 @@ const contentStudioSchema = z.object({
               .max(6),
           }),
         )
-        .default([]),
+        .prefault([]),
       /** A country's public holidays, drawn on the calendar as ★ chips. */
       holidays: z
         .array(
@@ -1199,7 +1199,7 @@ const contentStudioSchema = z.object({
             name: localizedText,
           }),
         )
-        .default([]),
+        .prefault([]),
       /** An industry's observances, keyed by `onboarding.industries[].key`. */
       observances: z
         .array(
@@ -1209,9 +1209,9 @@ const contentStudioSchema = z.object({
             name: localizedText,
           }),
         )
-        .default([]),
+        .prefault([]),
     })
-    .default({}),
+    .prefault({}),
 
   /**
    * Phase 5B-3 — the WORKSPACE-WIDE DEFAULTS for the approval workflow. A brand
@@ -1261,7 +1261,7 @@ const contentStudioSchema = z.object({
       /** How many review cycles one item may go through before it is stuck. */
       maxCyclesPerItem: z.number().int().min(1).max(100).default(25),
     })
-    .default({}),
+    .prefault({}),
 
   /**
    * PHASE 6 FINAL (D-277 §9-§10, D-295/D-296) — WHEN A HABIT IS WORTH SAYING.
@@ -1286,7 +1286,7 @@ const contentStudioSchema = z.object({
       /** How long "Not now" lasts. */
       snoozeDays: z.number().int().min(1).max(365).default(30),
     })
-    .default({}),
+    .prefault({}),
 });
 
 /**
@@ -1390,7 +1390,7 @@ const brandBrainSchema = z.object({
        */
       allowedMimeTypes: z
         .array(z.string().min(1))
-        .default([
+        .prefault([
           'application/pdf',
           'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
           'application/vnd.openxmlformats-officedocument.presentationml.presentation',
@@ -1414,7 +1414,7 @@ const brandBrainSchema = z.object({
       /** Per-brand ceiling on live source documents. */
       maxDocumentsPerBrand: z.number().int().positive().default(200),
     })
-    .default({}),
+    .prefault({}),
 
   ingestion: z
     .object({
@@ -1428,7 +1428,7 @@ const brandBrainSchema = z.object({
       /** Ceiling on chunks per document, so one huge upload cannot dominate. */
       maxChunksPerDocument: z.number().int().min(1).default(400),
     })
-    .default({}),
+    .prefault({}),
 
   /*
    * EXTRACTION BOUNDS (Phase 5B).
@@ -1473,7 +1473,20 @@ const brandBrainSchema = z.object({
         .max(10 * 60_000)
         .default(60_000),
     })
-    .default({}),
+    .prefault({}),
+
+  /*
+   * OWNER, 2026-12-02 (D-619) — READING THE BRAND'S OWN WEBSITE. Only the
+   * number of pages is a setting, and it can never pass 10. The reader's
+   * safety limits (10 s and 2 MB a page, 3 redirects, https and public
+   * addresses only, robots.txt) stay in code: they are bounds, not choices.
+   */
+  website: z
+    .object({
+      /** Pages read per website read, the home page included. */
+      maxPages: z.number().int().min(1).max(10).default(6),
+    })
+    .prefault({}),
 
   knowledge: z
     .object({
@@ -1482,7 +1495,7 @@ const brandBrainSchema = z.object({
       /** Candidates below this confidence are never auto-surfaced as ready. */
       minimumCandidateConfidenceMilli: z.number().int().min(0).max(1000).default(400),
     })
-    .default({}),
+    .prefault({}),
 
   chat: z
     .object({
@@ -1505,7 +1518,7 @@ const brandBrainSchema = z.object({
       /** Total characters of grounding text. A context window is finite. */
       maxContextChars: z.number().int().min(500).default(12_000),
     })
-    .default({}),
+    .prefault({}),
 
   /*
    * PHASE 2C (prototype v90 D4, C1) — THE REVIEW INBOX.
@@ -1525,7 +1538,7 @@ const brandBrainSchema = z.object({
     .refine((value) => value.mediumMilli <= value.highMilli, {
       message: 'Medium confidence cannot start above High.',
     })
-    .default({}),
+    .prefault({}),
 
   /*
    * PHASE 2C (Q19, prototype v90 D3) — KEY QUESTIONS PER AREA.
@@ -1539,14 +1552,14 @@ const brandBrainSchema = z.object({
    */
   questions: z
     .object({
-      areas: z.object(keyQuestionAreas()).default({}),
+      areas: z.object(keyQuestionAreas()).prefault({}),
       offersSets: z
         .record(z.string().regex(/^[a-z][a-z0-9_-]{0,39}$/), keyQuestionList)
         .default(
           BRAND_BRAIN_QUESTIONS.offersSets as Record<string, z.infer<typeof keyQuestionList>>,
         ),
     })
-    .default({}),
+    .prefault({}),
 });
 
 // --- Asset Library ----------------------------------------------------------
@@ -1604,12 +1617,12 @@ const assetsSchema = z.object({
        */
       allowedMimeTypes: z
         .object({
-          image: z.array(z.string().min(1)).default(['image/png', 'image/jpeg', 'image/webp']),
-          video: z.array(z.string().min(1)).default(['video/mp4', 'video/webm']),
-          audio: z.array(z.string().min(1)).default(['audio/mpeg', 'audio/wav']),
+          image: z.array(z.string().min(1)).prefault(['image/png', 'image/jpeg', 'image/webp']),
+          video: z.array(z.string().min(1)).prefault(['video/mp4', 'video/webm']),
+          audio: z.array(z.string().min(1)).prefault(['audio/mpeg', 'audio/wav']),
           document: z
             .array(z.string().min(1))
-            .default([
+            .prefault([
               'application/pdf',
               'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
               'application/vnd.openxmlformats-officedocument.presentationml.presentation',
@@ -1624,9 +1637,9 @@ const assetsSchema = z.object({
            */
           font: z
             .array(z.string().min(1))
-            .default(['font/woff2', 'font/woff', 'font/ttf', 'font/otf']),
+            .prefault(['font/woff2', 'font/woff', 'font/ttf', 'font/otf']),
         })
-        .default({}),
+        .prefault({}),
 
       /**
        * Size ceiling per kind. A video is legitimately larger than a font, and
@@ -1679,7 +1692,7 @@ const assetsSchema = z.object({
             // Phase 2C-2 (D2): exactly 5 MiB (5 × 1024 × 1024 bytes), not 5,000,000.
             .default(5 * 1024 * 1024),
         })
-        .default({}),
+        .prefault({}),
 
       /** Per-brand ceiling on live assets, so one brand cannot fill a plan. */
       maxAssetsPerBrand: z.number().int().positive().default(5_000),
@@ -1704,7 +1717,7 @@ const assetsSchema = z.object({
       /** How deep the folder tree may nest. An unbounded tree is a recursion. */
       maxFolderDepth: z.number().int().min(1).max(20).default(6),
     })
-    .default({}),
+    .prefault({}),
 
   versions: z
     .object({
@@ -1718,7 +1731,7 @@ const assetsSchema = z.object({
        */
       maxVersionsPerAsset: z.number().int().min(1).max(100).default(10),
     })
-    .default({}),
+    .prefault({}),
 
   derivatives: z
     .object({
@@ -1750,8 +1763,16 @@ const assetsSchema = z.object({
         .min(1_000)
         .max(10 * 60_000)
         .default(60_000),
+      /**
+       * Owner, 2026-12-02 (D-617) — THE PIXEL CAP. An image whose header
+       * declares more pixels than this is never decoded (a "decompression
+       * bomb" is a small file that expands to gigabytes). It keeps no
+       * thumbnail and shows its typed placeholder. 40 MP covers a full-frame
+       * camera; the ceiling is `sharp`'s own default.
+       */
+      maxInputPixels: z.number().int().min(1_000_000).max(268_402_689).default(40_000_000),
     })
-    .default({}),
+    .prefault({}),
 
   scanning: z
     .object({
@@ -1793,7 +1814,7 @@ const assetsSchema = z.object({
             .nullable()
             .default(null),
         })
-        .default({}),
+        .prefault({}),
       /** Wall-clock ceiling on scanning one asset. */
       timeoutMs: z
         .number()
@@ -1802,7 +1823,7 @@ const assetsSchema = z.object({
         .max(10 * 60_000)
         .default(30_000),
     })
-    .default({}),
+    .prefault({}),
 
   processing: z
     .object({
@@ -1811,7 +1832,7 @@ const assetsSchema = z.object({
       /** A job past this is stuck, and the sweep reconciles it. */
       stuckAfterSeconds: z.number().int().min(60).default(900),
     })
-    .default({}),
+    .prefault({}),
 
   download: z
     .object({
@@ -1830,7 +1851,7 @@ const assetsSchema = z.object({
         .max(24 * 3600)
         .default(300),
     })
-    .default({}),
+    .prefault({}),
 
   retention: z
     .object({
@@ -1847,7 +1868,7 @@ const assetsSchema = z.object({
       /** How long an expired upload session and its partial bytes are kept. */
       purgeExpiredSessionsAfterHours: z.number().int().min(1).max(720).default(24),
     })
-    .default({}),
+    .prefault({}),
 
   /**
    * PHASE 2C-2 (item 3) — THE BRAND FONTS LOOK & VOICE OFFERS.
@@ -1864,7 +1885,7 @@ const assetsSchema = z.object({
       catalogue: z
         .array(z.enum(BUNDLED_FONT_KEYS))
         .min(1)
-        .default([...BUNDLED_FONT_KEYS])
+        .prefault([...BUNDLED_FONT_KEYS])
         .refine((keys) => new Set(keys).size === keys.length, {
           message: 'A font is listed twice.',
         }),
@@ -1873,10 +1894,10 @@ const assetsSchema = z.object({
           en: z.enum(BUNDLED_FONT_KEYS).default('inter'),
           ar: z.enum(BUNDLED_FONT_KEYS).default('cairo'),
         })
-        .default({}),
+        .prefault({}),
       maxUploadedPerLanguage: z.number().int().min(0).max(4).default(4),
     })
-    .default({})
+    .prefault({})
     .superRefine((value, context) => {
       for (const language of ['en', 'ar'] as const) {
         const key = value.defaults[language];
@@ -1910,12 +1931,12 @@ function providerIntegrationSchema() {
           status: z.enum(['draft', 'validated', 'active', 'disabled']).default('draft'),
           settings: z
             .record(z.string(), z.union([z.string(), z.number(), z.boolean()]))
-            .default({}),
+            .prefault({}),
           /** Every credential is a reference. A value here would be a defect. */
-          secretRefs: z.record(z.string(), z.string()).default({}),
+          secretRefs: z.record(z.string(), z.string()).prefault({}),
         }),
       )
-      .default([]),
+      .prefault([]),
   });
 }
 
@@ -1936,7 +1957,7 @@ const socialAppsSchema = z
           providerKey: socialAppProviderKey,
           appId: z.string().min(1),
           redirectUri: z.string().url(),
-          scopes: z.array(z.string()).default([]),
+          scopes: z.array(z.string()).prefault([]),
           clientSecretRef: z.string().min(1).nullable().default(null),
           webhookSecretRef: z.string().min(1).nullable().default(null),
           status: z.enum(['draft', 'validated', 'active', 'disabled']).default('draft'),
@@ -1949,7 +1970,7 @@ const socialAppsSchema = z
            */
           settings: z
             .record(z.string().regex(/^[a-zA-Z][a-zA-Z0-9]{0,63}$/), z.string().max(500))
-            .default({}),
+            .prefault({}),
           /**
            * D-505 O3 — ONE PLATFORM APP SERVING TWO PROVIDER KEYS (Facebook and
            * Instagram are one Meta app). The entry naming another here uses
@@ -1959,7 +1980,7 @@ const socialAppsSchema = z
           sharesCredentialWith: socialAppProviderKey.nullable().default(null),
         }),
       )
-      .default([]),
+      .prefault([]),
     /**
      * CONNECTORS A (W10) — THE KEYS FOR THE PROVIDER-SUBJECT HASH.
      *
@@ -1977,7 +1998,7 @@ const socialAppsSchema = z
           secretRef: z.string().min(1),
         }),
       )
-      .default([]),
+      .prefault([]),
     subjectHashVersion: z.number().int().min(1).max(9_999).nullable().default(null),
   })
   .superRefine((value, context) => {
@@ -2053,7 +2074,7 @@ const publishingPostKind = z.enum([
 /** One post kind's media rule. Null means "not checked". */
 const publishingMediaRuleSchema = z.object({
   /** MIME types accepted, e.g. `image/jpeg`. Empty: any type the library publishes. */
-  mimeTypes: z.array(z.string().regex(/^[a-z]+\/[a-z0-9.+-]+$/)).default([]),
+  mimeTypes: z.array(z.string().regex(/^[a-z]+\/[a-z0-9.+-]+$/)).prefault([]),
   maxBytes: z.number().int().positive().nullable().default(null),
   minWidth: z.number().int().positive().nullable().default(null),
   maxWidth: z.number().int().positive().nullable().default(null),
@@ -2072,7 +2093,7 @@ const publishingCapabilitySchema = z.object({
   /** Whether this provider may be connected at all right now. */
   enabled: z.boolean().default(false),
   /** Post shapes the platform accepts. The composer offers exactly these. */
-  postKinds: z.array(publishingPostKind).default(['text']),
+  postKinds: z.array(publishingPostKind).prefault(['text']),
   maxBodyCharacters: z.number().int().positive().max(100_000).default(2_200),
   maxHashtags: z.number().int().min(0).max(100).default(30),
   maxMediaItems: z.number().int().min(0).max(50).default(10),
@@ -2092,7 +2113,7 @@ const publishingCapabilitySchema = z.object({
    */
   supportsPostLookup: z.boolean().default(false),
   /** OAuth scopes requested at connection time. */
-  scopes: z.array(z.string()).default([]),
+  scopes: z.array(z.string()).prefault([]),
   /** What kind of thing gets connected: page, profile, channel, organization. */
   targetKind: z.string().min(1).default('profile'),
   /**
@@ -2102,7 +2123,8 @@ const publishingCapabilitySchema = z.object({
    * is the owner's, read from the platform's own documentation (D-505): none
    * is a default here.
    */
-  mediaRules: z.record(publishingPostKind, publishingMediaRuleSchema).default({}),
+  // v4: a record keyed by an enum requires every key; partial, as v3 read it (D-623).
+  mediaRules: z.partialRecord(publishingPostKind, publishingMediaRuleSchema).prefault({}),
   /**
    * CONNECTORS A (W12) — the request budget publishing spends from, per
    * connected account. Null: no budget is enforced by us.
@@ -2164,13 +2186,13 @@ const publishingCapabilitySchema = z.object({
 const publishingSchema = z.object({
   providers: z
     .object({
-      facebook: publishingCapabilitySchema.default({}),
-      instagram: publishingCapabilitySchema.default({}),
-      tiktok: publishingCapabilitySchema.default({}),
-      linkedin: publishingCapabilitySchema.default({}),
-      x: publishingCapabilitySchema.default({}),
+      facebook: publishingCapabilitySchema.prefault({}),
+      instagram: publishingCapabilitySchema.prefault({}),
+      tiktok: publishingCapabilitySchema.prefault({}),
+      linkedin: publishingCapabilitySchema.prefault({}),
+      x: publishingCapabilitySchema.prefault({}),
     })
-    .default({}),
+    .prefault({}),
 
   oauth: z
     .object({
@@ -2186,7 +2208,7 @@ const publishingSchema = z.object({
        */
       maxConnectionsPerWorkspace: z.number().int().positive().max(200).default(25),
     })
-    .default({}),
+    .prefault({}),
 
   retry: z
     .object({
@@ -2197,7 +2219,7 @@ const publishingSchema = z.object({
       /** Jitter spreads a thundering herd after a platform outage. */
       jitterRatio: z.number().min(0).max(1).default(0.2),
     })
-    .default({}),
+    .prefault({}),
 
   dispatch: z
     .object({
@@ -2253,7 +2275,7 @@ const publishingSchema = z.object({
       publishPollSeconds: z.number().int().min(10).max(3_600).default(30),
       publishPollMaxMinutes: z.number().int().min(1).max(1_440).default(60),
     })
-    .default({}),
+    .prefault({}),
 
   media: z
     .object({
@@ -2264,7 +2286,7 @@ const publishingSchema = z.object({
        */
       fetchUrlTtlSeconds: z.number().int().min(60).max(3_600).default(900),
     })
-    .default({}),
+    .prefault({}),
 
   /**
    * CONNECTORS B — VERIFIED DELIVERIES FROM A PLATFORM (webhooks, deauthorize
@@ -2302,7 +2324,7 @@ const publishingSchema = z.object({
        */
       signatureToleranceSeconds: z.number().int().min(30).max(3_600).default(300),
     })
-    .default({}),
+    .prefault({}),
 });
 
 // --- Phase 7: Analytics, Copilot and Automations ----------------------------
@@ -2372,7 +2394,7 @@ const analyticsSchema = z.object({
        */
       publishingReserveMilli: z.number().int().min(0).max(900).default(250),
     })
-    .default({}),
+    .prefault({}),
 
   backfill: z
     .object({
@@ -2388,7 +2410,7 @@ const analyticsSchema = z.object({
       /** Days fetched per backfill pass, so one account cannot monopolise. */
       daysPerPass: z.number().int().min(1).max(90).default(7),
     })
-    .default({}),
+    .prefault({}),
 
   freshness: z
     .object({
@@ -2397,7 +2419,7 @@ const analyticsSchema = z.object({
       /** Past this, a figure is STALE and every surface drawing it must say so. */
       staleAfterMinutes: z.number().int().min(15).max(43_200).default(1_440),
     })
-    .default({}),
+    .prefault({}),
 
   retry: z
     .object({
@@ -2408,7 +2430,7 @@ const analyticsSchema = z.object({
       /** Jitter spreads a thundering herd after a platform outage. */
       jitterRatio: z.number().min(0).max(1).default(0.2),
     })
-    .default({}),
+    .prefault({}),
 
   anomaly: z
     .object({
@@ -2431,7 +2453,7 @@ const analyticsSchema = z.object({
        */
       minimumBaselineValue: z.number().int().min(0).max(1_000_000).default(50),
     })
-    .default({}),
+    .prefault({}),
 
   explain: z
     .object({
@@ -2449,7 +2471,7 @@ const analyticsSchema = z.object({
       /** Days of history one explanation may range over. */
       maxWindowDays: z.number().int().min(1).max(400).default(92),
     })
-    .default({}),
+    .prefault({}),
 
   export: z
     .object({
@@ -2458,7 +2480,7 @@ const analyticsSchema = z.object({
       /** The most rows one export may contain. A bound, not a promise. */
       maxRows: z.number().int().min(100).max(1_000_000).default(50_000),
     })
-    .default({}),
+    .prefault({}),
 
   retention: z
     .object({
@@ -2475,7 +2497,7 @@ const analyticsSchema = z.object({
       /** Rows a single pruning pass may remove. */
       pruneBatchSize: z.number().int().min(1).max(100_000).default(5_000),
     })
-    .default({}),
+    .prefault({}),
 
   /**
    * How long "Not now" hides a noticed card on Home, in days (D-496, Q4). The
@@ -2517,7 +2539,7 @@ const copilotSchema = z.object({
       /** Plans one member may have awaiting confirmation at once. */
       maxOpenPlansPerUser: z.number().int().min(1).max(50).default(5),
     })
-    .default({}),
+    .prefault({}),
 
   conversation: z
     .object({
@@ -2534,7 +2556,7 @@ const copilotSchema = z.object({
        */
       retentionDays: z.number().int().min(1).max(3_650).default(90),
     })
-    .default({}),
+    .prefault({}),
 
   /*
    * PR A (smart Copilot, D-604/D-605) — THE TOOL LOOP.
@@ -2560,7 +2582,7 @@ const copilotSchema = z.object({
       maxInputTokensPerMessage: z.number().int().min(8_000).max(400_000).default(24_000),
       autoSpendLimitCredits: z.number().int().min(0).max(1_000).default(30),
     })
-    .default({}),
+    .prefault({}),
 });
 
 /**
@@ -2585,7 +2607,7 @@ const automationsSchema = z.object({
       /** Conditions one rule may carry, so evaluation stays bounded. */
       maxConditionsPerRule: z.number().int().min(1).max(20).default(5),
     })
-    .default({}),
+    .prefault({}),
 
   execution: z
     .object({
@@ -2612,7 +2634,7 @@ const automationsSchema = z.object({
       /** PHASE 2B-3 PR 6 — runs one AI executor pass claims, platform-wide. */
       aiExecutionBatchSize: z.number().int().min(1).max(100).default(10),
     })
-    .default({}),
+    .prefault({}),
 
   /*
    * PHASE 2B-3 PR 4 — THE ANALYTICS EVENTS' OPERATOR THRESHOLDS (report §30).
@@ -2631,7 +2653,7 @@ const automationsSchema = z.object({
           /** The prior week's engagements must reach this before a drop is judged. */
           minBaseline: z.number().int().min(1).max(1_000_000_000).optional(),
         })
-        .default({}),
+        .prefault({}),
       topPost: z
         .object({
           /** N: posts first published in the last N days are ranked. */
@@ -2641,9 +2663,9 @@ const automationsSchema = z.object({
           /** Fewer ranked posts than this and nothing is judged. */
           minPopulation: z.number().int().min(1).max(10_000).optional(),
         })
-        .default({}),
+        .prefault({}),
     })
-    .default({}),
+    .prefault({}),
 });
 
 // --- Messaging, website, operations ----------------------------------------
@@ -2658,11 +2680,11 @@ const templatesSchema = z.object({
         status: z.enum(['draft', 'active']).default('draft'),
       }),
     )
-    .default([]),
+    .prefault([]),
 });
 
 const websiteSchema = z.object({
-  siteName: localizedText.default({ ar: 'Brandspace', en: 'Brandspace' }),
+  siteName: localizedText.prefault({ ar: 'Brandspace', en: 'Brandspace' }),
   defaultLocale: z.enum(['ar', 'en']).default('ar'),
   announcement: localizedText.nullable().default(null),
   pages: z
@@ -2673,7 +2695,7 @@ const websiteSchema = z.object({
         published: z.boolean().default(false),
       }),
     )
-    .default([]),
+    .prefault([]),
 });
 
 // --- Commerce (Phase 9) ------------------------------------------------------
@@ -2742,7 +2764,7 @@ const commerceMarketSchema = z.object({
    * it must not pick for the customer (§4 of the Phase 9 brief). An onboarding
    * screen shows these and requires an explicit selection.
    */
-  currencies: z.array(z.string().length(3)).default([]),
+  currencies: z.array(z.string().length(3)).prefault([]),
   /**
    * Which plans are sellable here. `null` means every active plan.
    *
@@ -2768,7 +2790,7 @@ const commerceCreditPackSchema = z.object({
         amountMinor: z.number().int().nonnegative(),
       }),
     )
-    .default([]),
+    .prefault([]),
   /** `null` means every market. Otherwise the ISO-2 countries it is sold in. */
   countries: z.array(z.string().length(2)).nullable().default(null),
   /**
@@ -2797,11 +2819,11 @@ const commerceSchema = z.object({
     .object({
       enabled: z.boolean().default(false),
     })
-    .default({}),
-  currencies: z.array(commerceCurrencySchema).default([]),
-  markets: z.array(commerceMarketSchema).default([]),
-  taxPolicies: z.array(commerceTaxPolicySchema).default([]),
-  creditPacks: z.array(commerceCreditPackSchema).default([]),
+    .prefault({}),
+  currencies: z.array(commerceCurrencySchema).prefault([]),
+  markets: z.array(commerceMarketSchema).prefault([]),
+  taxPolicies: z.array(commerceTaxPolicySchema).prefault([]),
+  creditPacks: z.array(commerceCreditPackSchema).prefault([]),
 
   /**
    * Which payment provider serves which market.
@@ -2821,7 +2843,7 @@ const commerceSchema = z.object({
         priority: z.number().int().nonnegative().default(0),
       }),
     )
-    .default([]),
+    .prefault([]),
 
   checkout: z
     .object({
@@ -2836,18 +2858,18 @@ const commerceSchema = z.object({
        */
       trustBrowserRedirect: z.literal(false).default(false),
     })
-    .default({}),
+    .prefault({}),
 
   dunning: z
     .object({
       /** Days after the failure on which a retry is attempted. */
-      retryOffsetDays: z.array(z.number().int().min(0).max(90)).default([1, 3, 5, 7]),
+      retryOffsetDays: z.array(z.number().int().min(0).max(90)).prefault([1, 3, 5, 7]),
       /** How long full access continues after the first failure. */
       graceDays: z.number().int().min(0).max(90).default(7),
       /** Days suspended before the subscription is cancelled outright. */
       cancelAfterSuspendedDays: z.number().int().min(1).max(365).default(30),
     })
-    .default({}),
+    .prefault({}),
 
   invoice: z
     .object({
@@ -2866,7 +2888,7 @@ const commerceSchema = z.object({
       taxRegistrationNumber: z.string().min(1).nullable().default(null),
       footerNote: localizedText.nullable().default(null),
     })
-    .default({}),
+    .prefault({}),
 });
 
 // --- Onboarding (Phase 9) ----------------------------------------------------
@@ -2907,7 +2929,7 @@ const onboardingSchema = z.object({
       /** How many links may be issued to one address in an hour. */
       verificationsPerHour: z.number().int().min(1).max(20).default(5),
     })
-    .default({}),
+    .prefault({}),
 
   /*
    * THE DOCUMENTS A PERSON MUST ACCEPT, AND AT WHICH VERSION.
@@ -2933,7 +2955,7 @@ const onboardingSchema = z.object({
         reviewed: z.boolean().default(false),
       }),
     )
-    .default([]),
+    .prefault([]),
 
   /*
    * ABUSE CEILINGS FOR THE AUTHENTICATION SURFACE — Phase 4, F-19.
@@ -2970,7 +2992,7 @@ const onboardingSchema = z.object({
       /** Second-factor attempts against one account. */
       mfaPerAccount: z.number().int().min(3).max(100).default(10),
     })
-    .default({}),
+    .prefault({}),
 
   mfa: z
     .object({
@@ -2980,7 +3002,7 @@ const onboardingSchema = z.object({
       requiredForCustomers: z.boolean().default(false),
       recoveryCodeCount: z.number().int().min(4).max(20).default(10),
     })
-    .default({}),
+    .prefault({}),
 
   /*
    * A8 (prototype v94 Phase 2B-1, D-328) — THE OWNER'S DELETION REQUEST.
@@ -2994,7 +3016,7 @@ const onboardingSchema = z.object({
     .object({
       graceDays: z.number().int().min(1).max(365).default(30),
     })
-    .default({}),
+    .prefault({}),
 
   /*
    * G6 (prototype v94 Phase 2B-1, D-329) — THE INDUSTRY LIST the setup wizard
@@ -3012,7 +3034,7 @@ const onboardingSchema = z.object({
         offersQuestionSet: z.string().regex(/^[a-z][a-z0-9_-]{0,39}$/),
       }),
     )
-    .default([]),
+    .prefault([]),
 
   /*
    * THE FIRST-RUN CHECKLIST.
@@ -3038,7 +3060,7 @@ const onboardingSchema = z.object({
         sortOrder: z.number().int().min(0).default(0),
       }),
     )
-    .default([]),
+    .prefault([]),
 });
 
 const operationsSchema = z.object({
@@ -3048,7 +3070,7 @@ const operationsSchema = z.object({
       message: localizedText.nullable().default(null),
       allowPlatformAdmin: z.boolean().default(true),
     })
-    .default({ enabled: false, message: null, allowPlatformAdmin: true }),
+    .prefault({ enabled: false, message: null, allowPlatformAdmin: true }),
   supportModeTtlMinutes: z.number().int().positive().max(480).default(60),
 
   /*
@@ -3079,9 +3101,9 @@ const operationsSchema = z.object({
       /** Ingestion jobs re-dispatched per pass, for the same reason. */
       ingestionReconcileBatch: z.number().int().min(1).max(10_000).default(200),
     })
-    .default({}),
+    .prefault({}),
   trialDefaultDays: z.number().int().nonnegative().default(14),
-  supportedCurrencies: z.array(z.string().length(3)).default(['SAR', 'USD']),
+  supportedCurrencies: z.array(z.string().length(3)).prefault(['SAR', 'USD']),
   /**
    * D-573 — WHEN THE PLATFORM'S SECRETS WERE LAST ROTATED (the vault KEK and
    * the database credentials), `YYYY-MM-DD`, set by the owner once it is done.
@@ -3097,7 +3119,7 @@ const operationsSchema = z.object({
         .nullable()
         .default(null),
     })
-    .default({}),
+    .prefault({}),
 });
 
 /**
@@ -3123,7 +3145,7 @@ const aiAppsSchema = z.object({
       /** Tool calls one connection may make per window. */
       maxCallsPerConnection: z.number().int().min(1).max(10_000).default(60),
     })
-    .default({}),
+    .prefault({}),
   oauth: z
     .object({
       /** How long a one-time authorization code lives (the database caps it at 10 minutes). */
@@ -3139,13 +3161,13 @@ const aiAppsSchema = z.object({
       /** A registered app that never got a connection is removed after this many days. */
       unusedClientRetentionDays: z.number().int().min(1).max(365).default(30),
     })
-    .default({}),
+    .prefault({}),
   /**
    * Browser origins allowed to call the MCP endpoint (MCP transport spec: an
    * invalid Origin is refused with 403). Claude and ChatGPT call from their
    * servers and send no Origin, so the list is empty by default.
    */
-  allowedOrigins: z.array(z.string().url().max(200)).max(20).default([]),
+  allowedOrigins: z.array(z.string().url().max(200)).max(20).prefault([]),
 });
 
 // --- Theme (Look & feel, LF) ---------------------------------------------------

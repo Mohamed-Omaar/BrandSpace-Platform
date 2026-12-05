@@ -340,18 +340,18 @@ task and model to a credit cost and displays the implied margin at the current p
 
 ### 9.1 Transaction types
 
-| Type                  | Sign              | Trigger                                       |
-| --------------------- | ----------------- | --------------------------------------------- |
-| `plan_grant`          | +                 | Billing-cycle reset from the plan allowance   |
-| `addon_purchase`      | +                 | Credit pack purchased                         |
-| `promotional_grant`   | +                 | Campaign or goodwill grant (usually expiring) |
-| `admin_adjustment`    | ±                 | Manual, reason-required, audited              |
-| `reservation`         | − (to reserved)   | AI request reserves an estimate               |
-| `reservation_release` | + (from reserved) | Request failed or over-estimated              |
-| `usage_charge`        | −                 | Confirmed successful usage                    |
-| `refund`              | +                 | Reversal of a usage charge                    |
-| `expiry`              | −                 | Expiring grant swept                          |
-| `reset`               | ±                 | Cycle reset per rollover policy               |
+| Type                  | Sign              | Trigger                                                                    |
+| --------------------- | ----------------- | -------------------------------------------------------------------------- |
+| `plan_grant`          | +                 | Billing-cycle reset from the plan allowance                                |
+| `addon_purchase`      | +                 | Credit pack purchased                                                      |
+| `promotional_grant`   | +                 | Campaign or goodwill grant (usually expiring)                              |
+| `admin_adjustment`    | ±                 | Manual, reason-required, audited                                           |
+| `reservation`         | − (to reserved)   | AI request reserves an estimate                                            |
+| `reservation_release` | + (from reserved) | Request failed or over-estimated                                           |
+| `usage_charge`        | −                 | Confirmed successful usage                                                 |
+| `refund`              | +                 | Reversal of a usage charge (D-612: a Copilot answer charged and not saved) |
+| `expiry`              | −                 | Expiring grant swept                                                       |
+| `reset`               | ±                 | Cycle reset per rollover policy                                            |
 
 ---
 
@@ -379,12 +379,13 @@ COMMIT;
 
 ### 10.2 The four integrity guarantees
 
-| Guarantee                  | Mechanism                                                                                                                                    |
-| -------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| **No negative balance**    | `FOR UPDATE` row lock + `CHECK (current_balance >= 0)` + reserve-before-execute                                                              |
-| **No race conditions**     | All wallet mutations serialize on the wallet row; parallel requests queue behind the lock                                                    |
-| **No duplicate deduction** | `unique(CreditTransaction.idempotencyKey)` and `unique(AIRequest.idempotencyKey)`; retries reuse the existing reservation                    |
-| **No charge for failure**  | Terminal non-success releases the reservation in full; the ledger records `credits = 0` with the provider cost preserved for margin analysis |
+| Guarantee                       | Mechanism                                                                                                                                                                                           |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **No negative balance**         | `FOR UPDATE` row lock + `CHECK (current_balance >= 0)` + reserve-before-execute                                                                                                                     |
+| **No race conditions**          | All wallet mutations serialize on the wallet row; parallel requests queue behind the lock                                                                                                           |
+| **No duplicate deduction**      | `unique(CreditTransaction.idempotencyKey)` and `unique(AIRequest.idempotencyKey)`; retries reuse the existing reservation                                                                           |
+| **No charge for failure**       | Terminal non-success releases the reservation in full; the ledger records `credits = 0` with the provider cost preserved for margin analysis                                                        |
+| **No charge for a lost answer** | A charged Copilot answer that could not be saved is refunded as `REFUND` rows (one per usage charge, keyed `<charge key>:refund`, so at most once) and audited as `copilot.answer_refunded` (D-612) |
 
 ### 10.3 Leak prevention
 

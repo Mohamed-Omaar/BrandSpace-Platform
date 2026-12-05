@@ -27,7 +27,7 @@ import { normaliseHashtags } from './hashtags';
 const variantSchema = z.object({
   platformKey: z.string().min(1),
   body: z.string(),
-  hashtags: z.array(z.string()).default([]),
+  hashtags: z.array(z.string()).prefault([]),
 });
 
 const generatedSchema = z.object({

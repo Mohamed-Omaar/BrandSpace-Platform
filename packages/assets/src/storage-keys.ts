@@ -80,6 +80,11 @@ export function assetVersionAttemptKey(input: {
  * real store and so nothing can be orphaned by a delete path that forgot a
  * second location. The kind is part of the key because there is at most one
  * derivative per kind per asset, which the unique constraint also says.
+ *
+ * BESIDE THE VERSION'S OBJECT, NEVER INSIDE IT (D-617), as a version attempt
+ * is: `…/v1-derivative-thumbnail`, not `…/v1/derivative-thumbnail`. On a
+ * filesystem store the version's object is a file, and a key under it could
+ * never be written (the first thumbnails failed on exactly that).
  */
 export function derivativeObjectKey(input: {
   workspaceId: string;
@@ -88,7 +93,7 @@ export function derivativeObjectKey(input: {
   versionNumber: number;
   kind: string;
 }): string {
-  return `${assetObjectKey(input)}/derivative-${input.kind.toLowerCase()}`;
+  return `${assetObjectKey(input)}-derivative-${input.kind.toLowerCase()}`;
 }
 
 /**

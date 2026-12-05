@@ -2718,3 +2718,70 @@ photo upload and no logo upload.
 - **Owner decision (D-468 (a))**: a post card's "created by" is the author's photo, not the
   written name; the name is its tooltip and accessible name.
 - **Proof**: `tests/e2e/pr-d-personal-notes-pictures.spec.ts`; screenshots in the PR.
+
+### 6.3.84 Copilot answers as Markdown (owner, 2026-11-14)
+
+The prototype draws an answer as one bubble of text and never shows Markdown, so how a heading, a
+list or a link looks inside the bubble is an extension. It composes only what the bubble already
+has: the bubble's own colour and type (everything inherits, so light and dark both hold), the brand
+purple for list markers and the link underline, the mono token for code, logical padding for list
+indents (markers on the right in Arabic) and an `--bsp-px-8` gap between blocks. "Worked on: …"
+moved out of the bubble's text to a caption line above it in `--bs-text-secondary`. No new colour,
+font, shadow or interaction.
+
+### 6.3.85 B1 — "Still working — refresh to check" (owner, 2026-11-14)
+
+A file still being checked or read is followed by a small status question that backs off and stops
+after ten minutes (`PendingWatch`). When it stops it says so, in the place the page already shows that
+file's state: the existing hint line (`bsp-st-hint`, `role="status"`) with the existing small button
+(`bsp-btn bsp-sm`) "Refresh". The prototype draws no such state. Nothing new is drawn: no new colour,
+font, size or interaction.
+
+### 6.3.86 B2 — a page on its way (owner, 2026-11-14)
+
+The prototype draws no state between two pages. When a link leads to another page and it takes longer
+than 150 ms, the panel shows `CustomerPageLoading`: the panel's own header row and three `bsp-card`
+cards drawn with the shared `Skeleton` lines, under the shared progress line (`WorkingStatus`, "Loading…",
+in the page's language). The rail stays exactly as it is. Nothing new is drawn: no new colour, font,
+shadow or interaction. The Overview hero's blobs move on the same clock and path as the prototype's; it
+repaints at most 30 times a second, and not at all off screen or in a hidden tab.
+
+### 6.3.87 The Copilot chat's scrollbars (owner, 2026-12-02)
+
+An owner decision (D-468 (a), D-615), for the Copilot page and its side panel only. The prototype's
+frame-wide `scrollbar-width: thin` stays everywhere else; in the chat it made Chrome and Edge on Windows
+draw their own bar, with arrow buttons. There:
+
+- the conversation, and anything scrolling inside it, draws the thin bar the design system already
+  defines (the frame's prototype bar on the page, UI-1 in the side panel): no arrows, a transparent
+  track, a quiet thumb that darkens on hover; Firefox keeps the frame's thin bar;
+- the message box starts at one line, grows to five, then scrolls with that bar; no bar before it
+  overflows, no resize handle;
+- the suggestion chips stay in one row that scrolls sideways with no visible bar, and fade at an edge
+  with more behind it (the start is the right in Arabic); a mouse wheel scrolls the row.
+
+Nothing new is drawn: no new colour, font, shadow or interaction.
+
+**Owner, 2026-12-02 (D-614):** the loading panel takes exactly the page panel's box, whether the page
+being left was the visit's first (its panel still inside its own shell's pass-through boxes) or a later
+one; it used to fall under the rail on the first press after a refresh. Its progress line carries no
+clock: "Loading…" only.
+
+### 6.3.88 The Image Studio's result, seen larger (owner, 2026-12-02)
+
+An APPROVED DESIGN-SYSTEM EXTENSION (§4.2): the prototype draws no larger view. A press on the
+generated image (a real button, so the keyboard reaches it) opens the shared `Dialog` in its `wide`
+size: the image's name as the title, the picture fitted inside the dialog's height, and a purple
+Download button in the footer. Escape, the close button and the veil close it; focus stays inside
+while open and returns to the picture; in Arabic it reads right to left. No new colour, font, shadow or
+interaction model. "You can leave this page; …" now has its own line under "Generating… 0:07", in the
+Image Studio and in a post's media drawer.
+
+### 6.3.89 The setup wizard reads the website (owner, 2026-12-02)
+
+A port of the prototype's own tile (`Auth.dc.html` lines 147–150), no longer post-launch (D-618): the
+teach step's two sources side by side, "Read my website" with the site's address under it, and "Upload
+files". It uses the prototype's tile (`.bsp-wz-tile`) and the Brand Brain's own website read, back to
+the same step; while it reads, the tile says "Reading the website…". A brand with no website shows the
+same tile with a link to the Brand step. Whatever the site proposes waits in the step's review list; it
+is never saved without review. The prototype's Egyptian wording is not ported (D-474).

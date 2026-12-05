@@ -37,7 +37,8 @@
     "previewEnabled": true,
     "previewMaxEdgePx": 1280,
     "maxPerAsset": 2,
-    "timeoutMs": 60000
+    "timeoutMs": 60000,
+    "maxInputPixels": 40000000
   },
   "scanning": {
     "required": false,

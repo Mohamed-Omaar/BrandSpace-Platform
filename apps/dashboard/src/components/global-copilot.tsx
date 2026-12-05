@@ -179,6 +179,9 @@ export function GlobalCopilot({
     <span ref={wrapRef} className="bsp-cp-wrap" data-open={open ? 'true' : undefined}>
       <span
         onClickCapture={intercept}
+        // Its link opens an overlay, not a page: the layout shows no "page on
+        // its way" for a press inside (owner, 2026-12-02).
+        data-opens-overlay=""
         data-testid="global-copilot-trigger"
         style={{ display: 'contents' }}
       >

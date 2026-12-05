@@ -47,7 +47,8 @@ describe('PR A2 (item 11) — a missing Area is a field error, and the log has t
   it('a validation failure is logged by its paths and codes, never by what was typed', () => {
     const fields = internalErrorFields(refusal());
     expect(fields).toMatchObject({ errorName: 'ZodError', errorCode: 'VALIDATION_FAILED' });
-    expect(fields['issues']).toContainEqual({ path: 'area', code: 'invalid_enum_value' });
+    // zod v4 names this code `invalid_value` (v3: `invalid_enum_value`), D-624.
+    expect(fields['issues']).toContainEqual({ path: 'area', code: 'invalid_value' });
     expect(JSON.stringify(fields)).not.toContain(SECRET);
     expect(fields).not.toHaveProperty('errorMessage');
   });

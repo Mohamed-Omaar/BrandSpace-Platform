@@ -413,10 +413,26 @@ never as a failure with nothing charged. A failed request records the provider's
 redacted, prompt-free reason (`providerErrorCode`, `failureReason`) for the Control Center request detail
 and the log; no customer API returns them.
 
+**A streamed reply is never lost (owner, 2026-11-29, D-612).** Three exceptions, each opt-in by the caller:
+
+- `acceptTruncatedText: true` — a TEXT answer the provider stopped at its output limit (finish reason
+  `length`) is accepted instead of failing `OUTPUT_TRUNCATED`, marked `truncated: true` on the output,
+  validated and charged normally. A cut-off tool call, or an empty answer, is still refused. The Copilot
+  sets it and keeps the answer up to its last full sentence (`lastFullSentence`); every other caller keeps
+  the M-12 rule.
+- `onDeltaReset()` — called before a retry when the failed attempt already streamed text, so the caller
+  drops that attempt's text and the answer is never shown twice. The Copilot forwards it to the page as a
+  `reset` event carrying how many characters the earlier rounds of the same turn streamed.
+- `refundCharge({ workspaceId, requestId, reason })` — returns a SUCCEEDED request's settled charge to the
+  wallet as `REFUND` rows (one per usage charge, idempotency key `<charge key>:refund`), once however often
+  it is asked, and never for another workspace's request. The Copilot calls it when the answer it was
+  charged for could not be saved, and writes `copilot.answer_refunded` to the audit log.
+
 **No provider call holds a tenant transaction (H-4).** Every AI service runs as read → call → write: its
 `…With(run, input)` entry receives a runner that opens a SHORT `withWorkspace` per step, so the provider is
-called with no tenant transaction open. One interim exception remains: a confirmed Copilot plan's
-"draft a post" step (F-112).
+called with no tenant transaction open. A confirmed Copilot plan too (C2, D-611): `runConfirmedPlan`
+commits the confirmation and the steps before a model in one short transaction, runs the model step with
+none (the studio's own `generateWith`), and records its outcome and the steps after it in the next.
 
 ### 7.4 The three guarantees
 

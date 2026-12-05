@@ -152,6 +152,33 @@ export function boundedReply(text: string): string {
   return end >= REPLY_MAX_CHARS / 2 ? head.slice(0, end + 1).trim() : `${head.trimEnd()}…`;
 }
 
+/**
+ * 2026-11-29 (owner) — A REPLY THE PROVIDER STOPPED AT ITS OUTPUT LIMIT is
+ * kept up to its last full sentence (a list line ends a sentence too), then
+ * saved and charged normally. With no full sentence at all, what there is
+ * is kept, marked unfinished.
+ */
+export function lastFullSentence(text: string): string {
+  const trimmed = text.trimEnd();
+  let end = -1;
+  for (let index = trimmed.length - 1; index >= 0; index -= 1) {
+    const mark = trimmed[index]!;
+    if (!['.', '!', '?', '؟', '…', '\n'].includes(mark)) continue;
+    const next = trimmed[index + 1];
+    // A list number ("2.") starts a line; it ends nothing.
+    const lineStart = trimmed.lastIndexOf('\n', index - 1) + 1;
+    if (mark === '.' && /^\s*\d+$/.test(trimmed.slice(lineStart, index))) continue;
+    // A mark ends a sentence where the text ends or a space follows it:
+    // never inside "2.5" or "brandspace.com".
+    if (mark === '\n' || next === undefined || /\s/.test(next)) {
+      end = index;
+      break;
+    }
+  }
+  const kept = end > 0 ? trimmed.slice(0, end + 1).trim() : '';
+  return kept !== '' ? kept : `${trimmed.trim()}…`;
+}
+
 const ARABIC_LETTER = /[\u0600-\u06FF]/;
 const LATIN_WORD = /[A-Za-z]{2,}/g;
 
@@ -202,11 +229,11 @@ const planResponseSchema = z
       .array(
         z.object({
           toolKey: z.string().min(1).max(60),
-          arguments: z.record(z.unknown()).default({}),
+          arguments: z.record(z.string(), z.unknown()).prefault({}),
         }),
       )
       .max(20)
-      .default([]),
+      .prefault([]),
     /**
      * Set by the model ONLY while the brand has switched "Use Brand Brain" off,
      * when the request asks about the brand's own facts (Phase 2C D8/D9). The
@@ -1753,6 +1780,27 @@ export class CopilotOrchestrator {
    * no model call: the reply is the only charge. Customer content, so it
    * carries the expiry of the newest turn it covers and is purged with it.
    */
+  /**
+   * 2026-11-29 (owner) — THE REFUND OF AN ANSWER THAT COULD NOT BE SAVED, in
+   * the audit log: which AI request, how much went back, and why. No text.
+   */
+  async auditAnswerRefund(
+    input: TurnInput,
+    refund: { readonly aiRequestId: string; readonly refundedMilli: bigint },
+  ): Promise<void> {
+    await writeAuditEvent(this.#db, this.#workspaceId, {
+      action: 'copilot.answer_refunded',
+      actorType: 'SYSTEM',
+      resourceType: 'AiRequest',
+      resourceId: refund.aiRequestId,
+      reason: 'answer_not_saved',
+      after: {
+        sessionId: input.sessionId,
+        creditsRefundedMilli: refund.refundedMilli.toString(),
+      },
+    });
+  }
+
   async #rollSummary(sessionId: string): Promise<void> {
     const window = this.#policy.conversation.maxContextMessages;
     const divider = await this.#db.copilotMessage.findFirst({

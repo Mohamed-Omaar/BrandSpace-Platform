@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { formatCredits as formatCreditDisplay } from '../../../server/composer-editor';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { AssetMedia, SegmentPill, WorkingStatus } from '@brandspace/ui';
+import { AssetMedia, Dialog, SegmentPill, WorkingStatus } from '@brandspace/ui';
 import { useCreativeJob } from '../../../components/creative-job';
 
 /**
@@ -85,6 +85,10 @@ export interface CreativeStudioLabels {
   readonly usesBrand?: string;
   /** PR 1 (D-597) — the image is a background job. */
   readonly leaveOk: string;
+  /** Owner, 2026-12-02 — the result opens larger, with a Download button. */
+  readonly enlarge: string;
+  readonly download: string;
+  readonly close: string;
   readonly stillWorking: string;
   /** A finished job's failure, by its reason key (`creative.job.failed.*`). */
   readonly jobFailed: Readonly<Record<string, string>>;
@@ -131,6 +135,7 @@ export function CreativeStudioView({
    * with the quote and the generation, so the price shown is the quality's.
    */
   const [quality, setQuality] = useState<ImageQualityChoice>('medium');
+  const [enlarged, setEnlarged] = useState(false);
   // PR B — the brand's real logo (on by default) and an optional headline.
   const [addLogo, setAddLogo] = useState(true);
   const [headline, setHeadline] = useState('');
@@ -578,7 +583,10 @@ export function CreativeStudioView({
                 since={jobSince}
                 label={labels.generating}
               />{' '}
-              {labels.leaveOk}
+              {/* Owner, 2026-12-02: its own line, under "Generating… 0:07". */}
+              <span className="bsp-gen-leave" data-testid="creative-job-leave">
+                {labels.leaveOk}
+              </span>
             </p>
           ) : null}
           {jobId && followed.stale ? (
@@ -610,12 +618,26 @@ export function CreativeStudioView({
                 style={{ aspectRatio: (resultFormat?.aspect ?? '1:1').replace(':', ' / ') }}
               >
                 {result.previewToken ? (
-                  <AssetMedia
-                    src={`/${locale}/assets/file/${result.previewToken}`}
-                    alt={result.name}
-                    fit="contain"
-                    testId="creative-image"
-                  />
+                  /*
+                   * Owner, 2026-12-02 — A PRESS OPENS IT LARGER. A real button,
+                   * so a keyboard reaches it; the dialog traps focus, closes on
+                   * Escape and gives focus back here.
+                   */
+                  <button
+                    type="button"
+                    className="bsp-gen-open"
+                    aria-label={labels.enlarge}
+                    aria-haspopup="dialog"
+                    onClick={() => setEnlarged(true)}
+                    data-testid="creative-image-open"
+                  >
+                    <AssetMedia
+                      src={`/${locale}/assets/file/${result.previewToken}`}
+                      alt={result.name}
+                      fit="contain"
+                      testId="creative-image"
+                    />
+                  </button>
                 ) : (
                   /*
                    * NO GRANT YET IS NOT NOTHING TO SAY (AC-28.3): a generated
@@ -673,6 +695,39 @@ export function CreativeStudioView({
               <span className="bsp-gen-hint" data-testid="creative-saved">
                 {labels.saved}
               </span>
+
+              {result.previewToken ? (
+                <Dialog
+                  open={enlarged}
+                  onClose={() => setEnlarged(false)}
+                  title={result.name || labels.result}
+                  closeLabel={labels.close}
+                  testId="creative-lightbox"
+                  wide
+                  footer={
+                    /*
+                     * The same grant the picture is shown with: the file route
+                     * always serves it as a download, and the grant was issued
+                     * under the same permission the library's Download uses.
+                     */
+                    <a
+                      href={`/${locale}/assets/file/${result.previewToken}`}
+                      download
+                      className="bsp-btn bsp-sm bsp-pur"
+                      data-testid="creative-download"
+                    >
+                      {labels.download}
+                    </a>
+                  }
+                >
+                  <img
+                    src={`/${locale}/assets/file/${result.previewToken}`}
+                    alt={result.name}
+                    className="bsp-gen-lightbox"
+                    data-testid="creative-lightbox-image"
+                  />
+                </Dialog>
+              ) : null}
 
               {/*
                 ADAPTATION IS A SECOND GENERATION, NOT A CROP (D-468 (c)): the
