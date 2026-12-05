@@ -2,7 +2,16 @@ import type { TenantScopedClient } from '@brandspace/database';
 import { writeAuditEvent } from '@brandspace/database';
 import type { ImageQuality } from '@brandspace/ai-gateway';
 import type { AssetActor } from '@brandspace/assets';
-import { AppError, assertBrandInScope, systemClock, type Clock } from '@brandspace/shared';
+import {
+  AppError,
+  assertBrandInScope,
+  colourBalanceOf,
+  colourBalanceSchema,
+  measuredColourBalanceOf,
+  systemClock,
+  type Clock,
+  type ColourBalance,
+} from '@brandspace/shared';
 import { findCreativeFormat } from './formats';
 import {
   CreativeStudioService,
@@ -101,6 +110,9 @@ export interface CreativeJobView {
   /** PR B — whether the brand's logo is put on the image, and the headline. */
   readonly addLogo: boolean;
   readonly headline: string | null;
+  /** 4b (D-627) — the colour balance asked for, and the one measured on the image. */
+  readonly colourBalance: ColourBalance | null;
+  readonly colourBalanceMeasured: ColourBalance | null;
   readonly assetId: string | null;
   readonly attached: boolean;
   readonly failureReason: string | null;
@@ -122,6 +134,11 @@ export interface EnqueueCreativeJobInput {
   readonly addLogo?: boolean | undefined;
   /** PR B — an optional headline drawn on the image, 1–80 characters. */
   readonly headline?: string | null | undefined;
+  /**
+   * 4b (D-627) — how much of the image each of the first three palette
+   * colours should cover. Validated again here (multiples of 5, sum 100).
+   */
+  readonly colourBalance?: ColourBalance | null | undefined;
 }
 
 /** PR B — the longest headline drawn on an image (a CHECK holds the same). */
@@ -140,6 +157,19 @@ export function creativeHeadline(raw: string | null | undefined): string | null 
   return headline;
 }
 
+/** 4b (D-627) — a colour balance as stored: absent is null, an invalid one is refused. */
+export function creativeColourBalance(raw: unknown): ColourBalance | null {
+  if (raw === undefined || raw === null) return null;
+  const parsed = colourBalanceSchema.safeParse(raw);
+  if (!parsed.success) {
+    throw new AppError(
+      'VALIDATION_FAILED',
+      'A colour balance is three whole multiples of 5 that add up to 100.',
+    );
+  }
+  return parsed.data;
+}
+
 interface JobRow {
   readonly id: string;
   readonly workspaceId: string;
@@ -152,6 +182,9 @@ interface JobRow {
   readonly contentVariantId: string | null;
   readonly addLogo: boolean;
   readonly headline: string | null;
+  /** 4b (D-627) — JSON columns, read through `colourBalanceOf`. */
+  readonly colourBalance?: unknown;
+  readonly colourBalanceMeasured?: unknown;
   readonly status: string;
   readonly attempts: number;
   readonly assetId: string | null;
@@ -176,6 +209,12 @@ export function viewOf(row: JobRow): CreativeJobView {
     contentVariantId: row.contentVariantId,
     addLogo: row.addLogo,
     headline: row.headline,
+    colourBalance: colourBalanceOf(row.colourBalance ?? null),
+    // Shown only once the image is the person's, like the image itself.
+    colourBalanceMeasured:
+      row.status === 'SUCCEEDED'
+        ? measuredColourBalanceOf(row.colourBalanceMeasured ?? null)
+        : null,
     // The image is the person's only once the job has SUCCEEDED: a RUNNING job
     // waiting for the check, or a FAILED one the check refused, names none.
     assetId: row.status === 'SUCCEEDED' ? row.assetId : null,
@@ -234,6 +273,7 @@ export class CreativeGenerationJobs {
     if (brief === '') throw creativeBriefRequired();
     if (!findCreativeFormat(input.formatKey)) throw unknownCreativeFormat();
     const headline = creativeHeadline(input.headline);
+    const colourBalance = creativeColourBalance(input.colourBalance);
 
     const existing = await this.#db.creativeGenerationJob.findFirst({
       where: { workspaceId: this.#workspaceId, idempotencyKey: input.idempotencyKey },
@@ -281,6 +321,7 @@ export class CreativeGenerationJobs {
         contentVariantId: input.contentVariantId ?? null,
         addLogo: input.addLogo ?? true,
         headline,
+        ...(colourBalance ? { colourBalance: { ...colourBalance } } : {}),
         status: 'QUEUED',
       },
     });
@@ -295,6 +336,8 @@ export class CreativeGenerationJobs {
       after: {
         formatKey: row.formatKey,
         ...(row.contentVariantId ? { contentVariantId: row.contentVariantId } : {}),
+        // 4b — the split asked for: three numbers, not customer content.
+        ...(colourBalance ? { colourBalance: { ...colourBalance } } : {}),
       },
     });
     return { job: viewOf(row), created: true };
@@ -374,6 +417,8 @@ export class CreativeGenerationJobs {
       readonly assetId: string;
       readonly aiRequestId: string;
       readonly creditsChargedMilli: bigint;
+      /** 4b (D-627) — measured on the made image; null records nothing. */
+      readonly colourBalanceMeasured?: ColourBalance | null;
     },
   ): Promise<boolean> {
     const mine = {
@@ -388,6 +433,9 @@ export class CreativeGenerationJobs {
         assetId: result.assetId,
         ...(result.aiRequestId ? { aiRequestId: result.aiRequestId } : {}),
         creditsChargedMilli: result.creditsChargedMilli,
+        ...(result.colourBalanceMeasured
+          ? { colourBalanceMeasured: { ...result.colourBalanceMeasured } }
+          : {}),
       },
     });
     if (recorded.count === 1) return true;
@@ -652,6 +700,8 @@ export async function runCreativeGenerationJob(
       identity,
       // PR B — exactly what the person chose when they asked.
       composition: { addLogo: claimed.addLogo, headline: claimed.headline },
+      // 4b (D-627) — the balance asked for, if any: the prompt line and the measurement.
+      colourBalance: colourBalanceOf(claimed.colourBalance ?? null),
       // THE JOB'S KEY IS THE STUDIO'S: a second run never charges twice.
       idempotencyKey: claimed.idempotencyKey,
       actorUserId: userId,
@@ -663,6 +713,7 @@ export async function runCreativeGenerationJob(
         assetId: result.assetId,
         aiRequestId: result.aiRequestId,
         creditsChargedMilli: result.creditsChargedMilli,
+        colourBalanceMeasured: result.colourBalanceMeasured,
       }),
     );
     if (!recorded) return 'skipped';

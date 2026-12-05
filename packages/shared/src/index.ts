@@ -25,3 +25,4 @@ export * from './prompt-language';
 export * from './theme';
 export * from './ttl-cache';
 export * from './logo-colours';
+export * from './colour-balance';

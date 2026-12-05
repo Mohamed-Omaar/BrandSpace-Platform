@@ -6184,6 +6184,101 @@ span.bsp-cal-hol {
   flex-wrap: wrap;
 }
 
+/*
+ * 4b (D-627) — THE COLOUR BALANCE ROW, an approved design-system extension
+ * (UI-FIDELITY-CONTRACT §6.3.90): the Studio's label, segmented control, hint
+ * and small button, the identity card's round swatches, and one bar. The
+ * brand's colours and the shares arrive as custom properties set on
+ * `.bsp-cb` from the brand's data (`--bsp-cb-main`, `--bsp-cb-main-share`, …);
+ * nothing here names a colour of its own.
+ */
+.bsp-cb {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bsp-px-10);
+}
+.bsp-cb-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bsp-px-10);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--bsp-fs-12);
+  color: var(--bs-text-muted);
+}
+.bsp-cb-swatch,
+.bsp-cb-slider-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--bsp-px-6);
+}
+.bsp-cb-dot {
+  inline-size: var(--bsp-px-14);
+  block-size: var(--bsp-px-14);
+  flex-shrink: 0;
+  border-radius: var(--bs-radius-full);
+  border: var(--bs-control-border-width) solid var(--bs-card-border);
+}
+.bsp-cb-dot[data-role='main'],
+.bsp-cb-seg[data-role='main'] {
+  background: var(--bsp-cb-main);
+}
+.bsp-cb-dot[data-role='second'],
+.bsp-cb-seg[data-role='second'] {
+  background: var(--bsp-cb-second);
+}
+.bsp-cb-dot[data-role='accent'],
+.bsp-cb-seg[data-role='accent'] {
+  background: var(--bsp-cb-accent);
+}
+.bsp-cb-rec {
+  font-weight: 400;
+}
+/* The split drawn in the brand's own colours, main first (the start side). */
+.bsp-cb-bar {
+  display: flex;
+  block-size: var(--bsp-px-12);
+  border-radius: var(--bs-radius-full);
+  overflow: hidden;
+  border: var(--bs-control-border-width) solid var(--bs-card-border);
+}
+.bsp-cb-seg {
+  display: block;
+  transition: inline-size var(--bs-motion-seg) var(--bs-ease-out);
+}
+.bsp-cb-seg[data-role='main'] {
+  inline-size: calc(var(--bsp-cb-main-share) * 1%);
+}
+.bsp-cb-seg[data-role='second'] {
+  inline-size: calc(var(--bsp-cb-second-share) * 1%);
+}
+.bsp-cb-seg[data-role='accent'] {
+  inline-size: calc(var(--bsp-cb-accent-share) * 1%);
+}
+.bsp-cb-sliders {
+  display: flex;
+  flex-direction: column;
+  gap: var(--bsp-px-8);
+}
+.bsp-cb-slider {
+  display: grid;
+  grid-template-columns: minmax(var(--bsp-px-140), auto) minmax(0, 1fr) var(--bsp-px-44);
+  align-items: center;
+  gap: var(--bsp-px-10);
+  font-size: var(--bsp-fs-12-5);
+}
+.bsp-cb-range {
+  inline-size: 100%;
+}
+.bsp-cb-out {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+}
+.bsp-gen-hint.bsp-cb-error {
+  color: var(--bs-danger);
+}
+
 /* Narrower than the prototype's 1440 frame (D-468 (c)): four files across. */
 @media (max-width: 1199.98px) {
   .bsp-med-grid {

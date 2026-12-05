@@ -5,6 +5,7 @@ import {
   ABSOLUTE_MIN_PASSWORD_LENGTH,
   BUNDLED_FONTS,
   BUNDLED_FONT_KEYS,
+  colourBalanceSchema,
   contrastIssues,
   themeDocumentSchema,
 } from '@brandspace/shared';
@@ -1285,6 +1286,50 @@ const contentStudioSchema = z.object({
       windowDays: z.number().int().min(7).max(365).default(90),
       /** How long "Not now" lasts. */
       snoozeDays: z.number().int().min(1).max(365).default(30),
+    })
+    .prefault({}),
+  /**
+   * 4b (D-627) — THE IMAGE STUDIO'S COLOUR BALANCE: how much of an image each
+   * of the brand's first three palette colours (main, second, accent) should
+   * cover, as a prompt instruction. Adds no credits.
+   *
+   * `default` is the PLATFORM default, used for a brand that has saved none of
+   * its own (`brand.colourBalance`). `presets` are the choices the Studio
+   * offers, in order, beside "Custom"; `recommended` marks the one to name as
+   * such. Every split is whole percent in multiples of 5, adding up to 100
+   * (`colourBalanceSchema`, the same rule the brand row's CHECK holds). The
+   * values below are the local-development bootstrap (CLAUDE.md §2.2): the
+   * owner's activated `content` document is what production reads.
+   */
+  colourBalance: z
+    .object({
+      default: colourBalanceSchema.prefault({ main: 60, second: 30, accent: 10 }),
+      presets: z
+        .array(
+          z.object({
+            /** Stable, so a test and an audit can name a preset whatever its numbers. */
+            key: z
+              .string()
+              .min(1)
+              .max(40)
+              .regex(/^[a-z0-9-]+$/, 'A preset key is lowercase letters, digits and hyphens.'),
+            split: colourBalanceSchema,
+            recommended: z.boolean().default(false),
+          }),
+        )
+        .min(1)
+        .max(6)
+        .prefault([
+          { key: '60-30-10', split: { main: 60, second: 30, accent: 10 }, recommended: true },
+          { key: '70-20-10', split: { main: 70, second: 20, accent: 10 } },
+          { key: '50-30-20', split: { main: 50, second: 30, accent: 20 } },
+        ])
+        .refine((presets) => new Set(presets.map((preset) => preset.key)).size === presets.length, {
+          message: 'Each preset needs its own key.',
+        })
+        .refine((presets) => presets.filter((preset) => preset.recommended).length <= 1, {
+          message: 'At most one preset is recommended.',
+        }),
     })
     .prefault({}),
 });

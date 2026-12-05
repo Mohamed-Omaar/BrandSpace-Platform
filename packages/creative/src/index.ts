@@ -21,6 +21,7 @@ export {
   CreativeStudioService,
   brandImagePrompt,
   brandTypography,
+  colourBalancePromptLine,
   creativeBriefRequired,
   creativeGenerationFailed,
   creativeReturnedNoBytes,
@@ -44,6 +45,7 @@ export {
   CREATIVE_JOB_RUNNING_STALE_MS,
   CREATIVE_HEADLINE_MAX,
   CreativeGenerationJobs,
+  creativeColourBalance,
   creativeHeadline,
   failureReasonOf,
   findStaleCreativeJobs,
@@ -69,3 +71,20 @@ export {
   headlineLanguage,
 } from './composite';
 export type { ComposeInput, ComposeResult } from './composite';
+export {
+  MEASURE_SIZE,
+  NEUTRAL_MATCH_DISTANCE,
+  NEUTRAL_MAX_BLACK_LIGHTNESS,
+  NEUTRAL_MAX_CHROMA,
+  NEUTRAL_MIN_WHITE_LIGHTNESS,
+  isNeutral,
+  measureColourBalance,
+  oklab,
+  parseHexColour,
+  percentagesOf,
+} from './colour-measure';
+export { BRAND_COLOUR_BALANCE_PERMISSION, saveBrandColourBalance } from './brand-colour-balance';
+export type {
+  SaveBrandColourBalanceInput,
+  SaveBrandColourBalanceOutcome,
+} from './brand-colour-balance';

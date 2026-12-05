@@ -1892,9 +1892,13 @@ model Brand {
   primaryGoalKey String?
 
   /// Brand kit. Structured, and validated at the boundary rather than trusted.
-  colorPalette Json?
-  typography   Json?
-  voiceProfile Json?
+  colorPalette  Json?
+  typography    Json?
+  voiceProfile  Json?
+  /// 4b (D-627) — the brand's default colour balance of its first three palette
+  /// colours, `{ main, second, accent }` in percent (multiples of 5, sum 100;
+  /// CHECK `brand_colourBalance_valid`). Null: the platform default applies.
+  colourBalance Json?
 
   /// THE CANONICAL IDENTITY ASSETS (D-193).
   ///
@@ -6824,33 +6828,37 @@ model AiAppRateWindow {
 /// (owner-approved SQL) also holds the partial index on unfinished jobs that
 /// Prisma cannot express.
 model CreativeGenerationJob {
-  id                  String    @id @default(uuid()) @db.Uuid
-  workspaceId         String    @db.Uuid
-  brandId             String    @db.Uuid
-  requestedByUserId   String?   @db.Uuid
+  id                    String    @id @default(uuid()) @db.Uuid
+  workspaceId           String    @db.Uuid
+  brandId               String    @db.Uuid
+  requestedByUserId     String?   @db.Uuid
   /// De-duplication token, never a credential: lookups also match person and brand.
-  idempotencyKey      String
+  idempotencyKey        String
   /// CUSTOMER CONTENT. The row is deleted by the retention purge (D-597).
-  brief               String
-  formatKey           String
-  quality             String?
+  brief                 String
+  formatKey             String
+  quality               String?
   /// PR B — the brand's real logo is put on the image (owner default: on).
-  addLogo             Boolean   @default(true)
+  addLogo               Boolean   @default(true)
   /// PR B — an optional headline drawn on the image (1–80 characters, CHECK).
-  headline            String?
-  contentVariantId    String?   @db.Uuid
+  headline              String?
+  /// 4b (D-627) — the colour balance asked for, `{ main, second, accent }`; null: none.
+  colourBalance         Json?
+  /// 4b (D-627) — the balance measured on the made image (before the overlay); null: none.
+  colourBalanceMeasured Json?
+  contentVariantId      String?   @db.Uuid
   /// `QUEUED` | `RUNNING` | `SUCCEEDED` | `FAILED` (CHECK-constrained).
-  status              String    @default("QUEUED")
-  attempts            Int       @default(0)
-  assetId             String?   @db.Uuid
-  aiRequestId         String?   @db.Uuid
-  creditsChargedMilli BigInt?
-  attachedAt          DateTime? @db.Timestamptz(6)
+  status                String    @default("QUEUED")
+  attempts              Int       @default(0)
+  assetId               String?   @db.Uuid
+  aiRequestId           String?   @db.Uuid
+  creditsChargedMilli   BigInt?
+  attachedAt            DateTime? @db.Timestamptz(6)
   /// A stable reason key the dashboard translates; never a provider's words.
-  failureReason       String?
-  createdAt           DateTime  @default(now()) @db.Timestamptz(6)
-  startedAt           DateTime? @db.Timestamptz(6)
-  completedAt         DateTime? @db.Timestamptz(6)
+  failureReason         String?
+  createdAt             DateTime  @default(now()) @db.Timestamptz(6)
+  startedAt             DateTime? @db.Timestamptz(6)
+  completedAt           DateTime? @db.Timestamptz(6)
 
   workspace      Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "creative_generation_job_workspace_fkey")
   brand          Brand           @relation(fields: [workspaceId, brandId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction, map: "creative_generation_job_brand_fkey")

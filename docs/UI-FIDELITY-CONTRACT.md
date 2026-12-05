@@ -2785,3 +2785,27 @@ files". It uses the prototype's tile (`.bsp-wz-tile`) and the Brand Brain's own 
 the same step; while it reads, the tile says "Reading the website…". A brand with no website shows the
 same tile with a link to the Brand step. Whatever the site proposes waits in the step's review list; it
 is never saved without review. The prototype's Egyptian wording is not ported (D-474).
+
+### 6.3.90 The Image Studio's colour balance (owner, 2026-12-05, D-627)
+
+An APPROVED DESIGN-SYSTEM EXTENSION (§4.2): the prototype draws no colour balance. Under the purple
+"Uses … colours and style from Brand Brain" line, before Generate, one row:
+
+- the label in the Studio's own label style (`bsp-lbl`), and the brand's first three palette
+  colours as round swatches with their role and hex, as the Studio's identity card already shows the
+  palette;
+- the presets and "Custom" in the SAME segmented control as Format and Quality (`bsp-seg` with
+  `SegmentPill`); the recommended preset says so after its numbers;
+- one bar, split in the brand's own colours in proportion (main at the start side, so it reads right
+  to left in Arabic), in the control's own border and the full radius token;
+- under "Custom", three native range inputs (keyboard: arrows, Page Up/Down, Home/End; each labelled
+  with its role and hex; drawn right to left in Arabic by the browser), the value beside each;
+- the hint line (`bsp-gen-hint`), and, for a member with `brand.manage` only, "Save as the brand's
+  default" as the small secondary button (`bsp-btn bsp-sm bsp-sec`) with its outcome in a status line.
+
+Hidden when the brand's palette has fewer than three colours. By the result, "Target 60 / 30 / 10 ·
+Measured 55 / 32 / 13" in the hint line's type, when both exist. The brand's colours reach the CSS as
+custom properties set from the brand's data at runtime, never as literals; the new rules in
+`prototype.css` (`.bsp-cb*`) use existing tokens only. No new colour, font, shadow, layout system or
+interaction model. Tests: `tests/e2e/d627-colour-balance.spec.ts` (DOM geometry, English and Arabic,
+axe).
