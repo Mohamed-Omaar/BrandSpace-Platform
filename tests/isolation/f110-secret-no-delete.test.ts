@@ -52,7 +52,7 @@ async function create(name: string): Promise<string> {
     name,
     category: 'ai_provider',
     environment: ENV,
-    value: `sk-f110-${name}-abcdefghijklmnop`,
+    value: `f110-value-${name}-abcdefghijklmnop`,
   });
   return meta.id;
 }
@@ -116,7 +116,7 @@ describe('F-110 · the platform role cannot delete a secret', () => {
     await secrets.rotateSecret(
       actor(),
       id,
-      'sk-f110-rotated-abcdefghijklmnop',
+      'f110-rotated-value-abcdefghijklmnop',
       'F-110 rotation check',
     );
     await secrets.revokeSecret(actor(), id, 'F-110 revocation check');
