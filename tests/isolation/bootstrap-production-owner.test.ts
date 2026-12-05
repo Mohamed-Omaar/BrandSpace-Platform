@@ -649,8 +649,13 @@ describe('the production Platform Owner bootstrap', () => {
        * only the person at this shell holds, which is an account takeover
        * wearing a recovery script's clothes.
        */
-      await prisma.secretVersion.deleteMany({});
-      await prisma.secretRecord.deleteMany({});
+      // F-110: the platform role may not delete a secret; the migrator purges,
+      // with the purge switch on for this one transaction.
+      await migrator.query('BEGIN');
+      await migrator.query(`SELECT set_config('app.secret_purge', 'on', true)`);
+      await migrator.query('DELETE FROM "secret_version"');
+      await migrator.query('DELETE FROM "secret_record"');
+      await migrator.query('COMMIT');
       before = await nonEmptyTables(migrator);
     });
 

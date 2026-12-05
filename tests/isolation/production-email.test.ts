@@ -10,6 +10,7 @@ import {
 import { renderEmail } from '@brandspace/auth';
 import { PLATFORM_PERMISSIONS } from '@brandspace/shared';
 import { appRoleClient, ensurePlatformRole, platformRoleClient } from './fixtures';
+import { purgeSecretRecords } from '../support/secret-fixtures';
 
 /**
  * THE RESEND CREDENTIAL, AND EVERY PLACE IT MUST NOT APPEAR.
@@ -125,8 +126,7 @@ async function resetProviderSlot(): Promise<void> {
     where: { ref_environment: { ref, environment: ENV } },
   });
   if (record) {
-    await platform.secretVersion.deleteMany({ where: { secretRecordId: record.id } });
-    await platform.secretRecord.delete({ where: { id: record.id } });
+    await purgeSecretRecords([record.id]);
   }
 
   const document = (await configuration.get(DOMAIN, ENV)) as {
