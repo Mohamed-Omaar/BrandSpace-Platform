@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { colourBalanceSchema } from '@brandspace/shared';
 
 /**
  * The Content Studio policy, as the service sees it.
@@ -115,6 +116,26 @@ export const contentPolicySchema = z.object({
       windowDays: 90,
       snoozeDays: 30,
     }),
+  /**
+   * 4b (D-627) — the Image Studio's colour balance: the platform default and
+   * the presets. OPTIONAL in the type only: the configuration schema always
+   * supplies it, and a hand-built policy that never heard of it simply offers
+   * no colour balance row.
+   */
+  colourBalance: z
+    .object({
+      default: colourBalanceSchema,
+      presets: z
+        .array(
+          z.object({
+            key: z.string().min(1),
+            split: colourBalanceSchema,
+            recommended: z.boolean(),
+          }),
+        )
+        .min(1),
+    })
+    .optional(),
 });
 
 export type ContentDialect = z.infer<typeof dialectSchema>;

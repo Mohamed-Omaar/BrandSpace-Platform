@@ -1,5 +1,10 @@
 import Link from 'next/link';
-import { CREDIT_SPENDING_PERMISSION, fontFamilyValue, maySpendCredits } from '@brandspace/shared';
+import {
+  CREDIT_SPENDING_PERMISSION,
+  colourBalanceOf,
+  fontFamilyValue,
+  maySpendCredits,
+} from '@brandspace/shared';
 import {
   Card,
   StateMessage,
@@ -28,6 +33,8 @@ import { brandTypographyFor } from '../../../server/brand-fonts';
 import { translator, type MessageKey } from '../../../i18n/messages';
 import { WorkspaceShell } from '../../../components/workspace-shell';
 import { CreativeStudioView, type CreativeStudioLabels } from './creative-studio-view';
+import type { ColourBalanceSetup } from './colour-balance-row';
+import { contentPolicy } from '../../../server/content-context';
 
 import { EmptyAction } from '../../../components/empty-action';
 
@@ -110,7 +117,7 @@ export default async function CreativeStudioPage({
     ? await inWorkspace(workspace.workspaceId, async ({ db }) => {
         const row = await db.brand.findFirst({
           where: { id: brand.id, deletedAt: null },
-          select: { colorPalette: true, typography: true },
+          select: { colorPalette: true, typography: true, colourBalance: true },
         });
         const counts = await Promise.all(
           [CREATIVE_KNOWLEDGE_AREAS, CREATIVE_VOICE_AREAS, CREATIVE_DO_DONT_AREAS].map(
@@ -133,6 +140,9 @@ export default async function CreativeStudioPage({
           palette: strings(row?.colorPalette).slice(0, 8),
           typography: brandTypography(row?.typography),
           notes,
+          // 4b (D-627) — the brand's own colour balance, and the platform's settings.
+          colourBalance: colourBalanceOf(row?.colourBalance ?? null),
+          balancePolicy: (await contentPolicy(db)).colourBalance ?? null,
         };
       })
     : null;
@@ -147,6 +157,28 @@ export default async function CreativeStudioPage({
     ? await brandTypographyFor({ session: access.session, locale, brandId: brand.id })
     : null;
   const mayProfile = workspace.permissionKeys.includes('brand.read');
+
+  /*
+   * 4b (D-627) — THE COLOUR BALANCE ROW, only for a brand whose palette has
+   * the three colours it balances (main, second, accent, in palette order).
+   * The presets and the platform default are the activated `content`
+   * settings; "Save as the brand's default" needs `brand.manage`, the
+   * permission that edits the rest of the brand kit.
+   */
+  const [mainColour, secondColour, accentColour] = identity?.palette ?? [];
+  const colourBalanceSetup: ColourBalanceSetup | null =
+    identity?.balancePolicy &&
+    mainColour !== undefined &&
+    secondColour !== undefined &&
+    accentColour !== undefined
+      ? {
+          palette: [mainColour, secondColour, accentColour],
+          presets: identity.balancePolicy.presets,
+          platformDefault: identity.balancePolicy.default,
+          brandDefault: identity.colourBalance,
+          mayEdit: workspace.permissionKeys.includes('brand.manage'),
+        }
+      : null;
 
   const labels: CreativeStudioLabels = {
     brief: t('creative.brief'),
@@ -202,6 +234,24 @@ export default async function CreativeStudioPage({
     insufficientCredits: t('creative.insufficientCredits'),
     aiPaused: t('ai.paused'),
     usesBrand: brand ? t('creative.usesBrand').replace('{brand}', brand.name) : '',
+    colourBalance: {
+      title: t('creative.balance.title'),
+      hint: t('creative.balance.hint'),
+      presets: t('creative.balance.presets'),
+      custom: t('creative.balance.custom'),
+      recommended: t('creative.balance.recommended'),
+      roles: {
+        main: t('creative.balance.main'),
+        second: t('creative.balance.second'),
+        accent: t('creative.balance.accent'),
+      },
+      preview: t('creative.balance.preview'),
+      save: t('creative.balance.save'),
+      saved: brand ? t('creative.balance.saved').replace('{brand}', brand.name) : '',
+      saveFailed: t('creative.balance.saveFailed'),
+      saveDenied: t('creative.balance.saveDenied'),
+    },
+    colourBalanceResult: t('creative.balance.result'),
   };
 
   /*
@@ -427,6 +477,7 @@ export default async function CreativeStudioPage({
             labels={labels}
             initialResult={null}
             identity={identityCard}
+            colourBalance={colourBalanceSetup}
           />
         </>
       )}

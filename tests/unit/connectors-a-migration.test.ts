@@ -113,6 +113,8 @@ describe('connectors A — handles and subjects', () => {
       // PR D (D-609): personal notes and reminders, avatars, the workspace logo.
       '20261114120000_personal_notes_avatars_workspace_logo',
       '20261114120100_note_reminder_email_preference',
+      // 4b (D-627): the brand colour balance and the job's target and measurement.
+      '20261205130000_colour_balance',
     ]);
   });
 });
