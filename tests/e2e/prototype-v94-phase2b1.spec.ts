@@ -1027,22 +1027,29 @@ test.describe('G8 / Q16 · sign-up, reset and a new workspace from inside the ap
     page,
   }) => {
     await page.goto(`${DASHBOARD_BASE_URL}/en/reset/not-a-real-token`);
+    // RELIABILITY (owner, 2026-12-06). The mismatch is React state: a value
+    // typed before the page hydrates never reaches it, so the field was never
+    // marked invalid and CI saw `customError` false. Type only once React owns
+    // the confirmation field, and read the validity by polling, because the
+    // field is marked by an effect after the render.
+    const confirm = page.locator('#password-confirm');
+    await expect
+      .poll(() =>
+        confirm.evaluate((node) => Object.keys(node).some((key) => key.startsWith('__react'))),
+      )
+      .toBe(true);
+    const validity = (key: 'customError' | 'valid') =>
+      confirm.evaluate((input, k) => (input as HTMLInputElement).validity[k], key);
+
     await page.fill('#password', 'a-long-enough-password');
     await page.fill('#password-confirm', 'a-different-password');
+    await expect.poll(() => validity('customError')).toBe(true);
     await page.click('[data-testid="reset-submit"]');
     // Nothing was sent: still on the form, no server answer in the URL.
     await expect(page).toHaveURL(/\/en\/reset\/not-a-real-token$/);
-    expect(
-      await page
-        .locator('#password-confirm')
-        .evaluate((input) => (input as HTMLInputElement).validity.customError),
-    ).toBe(true);
+    expect(await validity('customError')).toBe(true);
     await page.fill('#password-confirm', 'a-long-enough-password');
-    expect(
-      await page
-        .locator('#password-confirm')
-        .evaluate((input) => (input as HTMLInputElement).validity.valid),
-    ).toBe(true);
+    await expect.poll(() => validity('valid')).toBe(true);
   });
 
   test('an owner starting another workspace gets a blank form, a city for Egypt only, and a way back', async ({
