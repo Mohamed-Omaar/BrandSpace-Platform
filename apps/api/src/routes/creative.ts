@@ -26,7 +26,7 @@ import {
   TenantCatalogueSource,
   UsageService,
 } from '@brandspace/entitlements';
-import { brandInScope, creditSpendingPermissions } from '@brandspace/shared';
+import { brandInScope, colourBalanceSchema, creditSpendingPermissions } from '@brandspace/shared';
 import { route } from '../route-contract';
 import {
   currentEnvironment,
@@ -85,6 +85,12 @@ const generateSchema = z.object({
   addLogo: z.boolean().optional(),
   /** PR B — an optional headline drawn on the image. */
   headline: z.string().max(200).nullable().optional(),
+  /**
+   * 4b (D-627) — how much of the image each of the brand's first three
+   * palette colours should cover: whole multiples of 5 adding up to 100. A
+   * prompt instruction only; it changes no price.
+   */
+  colourBalance: colourBalanceSchema.optional(),
 });
 
 const jobIdSchema = z.object({ id: z.string().uuid() });
@@ -305,6 +311,7 @@ export function registerCreativeRoutes(app: FastifyInstance): void {
               ...(parsed.data.quality ? { quality: parsed.data.quality } : {}),
               ...(parsed.data.addLogo !== undefined ? { addLogo: parsed.data.addLogo } : {}),
               ...(parsed.data.headline ? { headline: parsed.data.headline } : {}),
+              ...(parsed.data.colourBalance ? { colourBalance: parsed.data.colourBalance } : {}),
               ...(parsed.data.contentVariantId
                 ? { contentVariantId: parsed.data.contentVariantId }
                 : {}),

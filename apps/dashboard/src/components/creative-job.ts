@@ -25,6 +25,9 @@ export interface CreativeJobState {
   readonly creditsChargedMilli: string | null;
   readonly formatKey: string;
   readonly contentVariantId: string | null;
+  /** 4b (D-627) — the colour balance asked for and the one measured on the image. */
+  readonly colourBalance?: { main: number; second: number; accent: number } | null;
+  readonly colourBalanceMeasured?: { main: number; second: number; accent: number } | null;
 }
 
 export interface FollowedJob {

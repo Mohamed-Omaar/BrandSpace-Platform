@@ -1,10 +1,12 @@
 import { composeImage, type ComposeResult } from './composite';
+import { measureColourBalance } from './colour-measure';
 import { createHash } from 'node:crypto';
 import {
   AppError,
   assertBrandInScope,
   fenceUntrusted,
   type Clock,
+  type ColourBalance,
   systemClock,
 } from '@brandspace/shared';
 import type { TenantScopedClient } from '@brandspace/database';
@@ -106,6 +108,11 @@ export interface GenerateCreativeInput {
   readonly identity: BrandIdentityInput;
   /** PR B — the logo (on by default) and an optional headline. */
   readonly composition?: CreativeComposition | undefined;
+  /**
+   * 4b (D-627) — how much of the image each of the first three palette
+   * colours should cover. Absent: no colour balance line, nothing measured.
+   */
+  readonly colourBalance?: ColourBalance | null | undefined;
   readonly idempotencyKey: string;
   readonly actorUserId: string;
   readonly planKey: string | null;
@@ -118,6 +125,12 @@ export interface GeneratedCreative {
   readonly creditsChargedMilli: bigint;
   readonly format: CreativeFormat;
   readonly replayed: boolean;
+  /**
+   * 4b (D-627) — the balance measured on the made image, before the logo and
+   * headline were put on it. Null: no balance was asked for, nothing counted,
+   * or this was a replay (the first run's measurement stands).
+   */
+  readonly colourBalanceMeasured: ColourBalance | null;
 }
 
 const BRIEF_MAX = 1_000;
@@ -277,6 +290,15 @@ export class CreativeStudioService {
     }
     const image = decodedImage(result.output);
     /*
+     * 4b (D-627) — THE COLOUR BALANCE, MEASURED on the model's own image,
+     * before the brand's logo and headline are put on it. CPU work with no
+     * transaction open; a measurement that fails measures nothing and never
+     * fails the image.
+     */
+    const colourBalanceMeasured = input.colourBalance
+      ? await measureColourBalance(image.bytes, input.identity.palette).catch(() => null)
+      : null;
+    /*
      * PR B — THE LOGO AND THE HEADLINE, with no transaction open: image work
      * is CPU time that must not hold a database connection.
      */
@@ -289,7 +311,10 @@ export class CreativeStudioService {
       typography: input.identity.typographyStored ?? null,
       output: 'jpeg',
     });
-    return run((studio) => studio.#store(input, format, uploadKey, result, image, composed));
+    const stored = await run((studio) =>
+      studio.#store(input, format, uploadKey, result, image, composed),
+    );
+    return { ...stored, colourBalanceMeasured };
   }
 
   async #prepare(input: GenerateCreativeInput): Promise<PreparedCreative> {
@@ -346,6 +371,7 @@ export class CreativeStudioService {
             format,
             input.identity,
             input.composition ?? { addLogo: true, headline: null },
+            input.colourBalance ?? null,
           ),
           count: 1,
           size: format.size,
@@ -362,7 +388,7 @@ export class CreativeStudioService {
     result: AiGatewayResult,
     decoded: ReturnType<typeof decodedImage>,
     composed: ComposeResult,
-  ): Promise<GeneratedCreative> {
+  ): Promise<Omit<GeneratedCreative, 'colourBalanceMeasured'>> {
     const brief = input.brief.trim();
     const { image } = decoded;
     const bytes = composed.bytes;
@@ -451,6 +477,7 @@ export class CreativeStudioService {
       creditsChargedMilli: 0n,
       format,
       replayed: true,
+      colourBalanceMeasured: null,
     };
   }
 
@@ -522,6 +549,7 @@ export function brandImagePrompt(
   format: CreativeFormat,
   identity: BrandIdentityInput,
   composition: CreativeComposition,
+  colourBalance: ColourBalance | null = null,
 ): string {
   const lines: string[] = [
     'Create a single on-brand marketing image.',
@@ -538,6 +566,12 @@ export function brandImagePrompt(
       `Brand colours, by role: ${roles.join(', ')}. Build the image around the primary colour and use the others as the roles say.`,
     );
   }
+  /*
+   * 4b (D-627) — THE COLOUR BALANCE, one plain line, only when one was asked
+   * for and the palette has the three colours it names.
+   */
+  const balanceLine = colourBalancePromptLine(identity.palette, colourBalance);
+  if (balanceLine) lines.push(balanceLine);
   if (identity.typography.length > 0) {
     lines.push(`Typographic character: ${identity.typography.join(', ')}.`);
   }
@@ -582,4 +616,24 @@ export function brandImagePrompt(
   );
   lines.push(`Request: ${brief}`);
   return lines.join('\n');
+}
+
+/**
+ * 4b (D-627) — the prompt's colour balance line, or null when no balance was
+ * asked for or the palette has fewer than three colours. Neutrals are named
+ * as not counting, the same rule the measurement applies.
+ */
+export function colourBalancePromptLine(
+  palette: readonly string[],
+  colourBalance: ColourBalance | null,
+): string | null {
+  const [main, second, accent] = palette;
+  if (!colourBalance || main === undefined || second === undefined || accent === undefined) {
+    return null;
+  }
+  return (
+    `Colour balance: about ${colourBalance.main}% of the image area in ${main} (backgrounds and large surfaces), ` +
+    `${colourBalance.second}% in ${second}, ${colourBalance.accent}% in ${accent} (small details); ` +
+    "whites, greys and blacks used as neutrals don't count."
+  );
 }

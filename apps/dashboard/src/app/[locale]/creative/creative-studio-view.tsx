@@ -7,6 +7,13 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { AssetMedia, Dialog, SegmentPill, WorkingStatus } from '@brandspace/ui';
 import { useCreativeJob } from '../../../components/creative-job';
+import { formatColourBalance, type ColourBalance } from '@brandspace/shared';
+import {
+  ColourBalanceRow,
+  initialColourBalance,
+  type ColourBalanceLabels,
+  type ColourBalanceSetup,
+} from './colour-balance-row';
 
 /**
  * THE AI CREATIVE STUDIO, AS A CUSTOMER USES IT (AC-28).
@@ -40,6 +47,9 @@ export interface CreativeResultView {
   readonly formatKey: string;
   readonly previewToken: string | null;
   readonly name: string;
+  /** 4b (D-627) — the balance asked for and the one measured, when both exist. */
+  readonly colourBalance?: ColourBalance | null;
+  readonly colourBalanceMeasured?: ColourBalance | null;
 }
 
 export interface CreativeStudioLabels {
@@ -92,6 +102,9 @@ export interface CreativeStudioLabels {
   readonly stillWorking: string;
   /** A finished job's failure, by its reason key (`creative.job.failed.*`). */
   readonly jobFailed: Readonly<Record<string, string>>;
+  /** 4b (D-627) — the colour balance row, and "Target … · Measured …" by the result. */
+  readonly colourBalance?: ColourBalanceLabels;
+  readonly colourBalanceResult?: string;
 }
 
 /** The customer-safe codes the API can return, mapped to something readable. */
@@ -102,7 +115,9 @@ const RESUME_FINISHED_MS = 30 * 60_000;
 const IMAGE_QUALITIES = ['low', 'medium', 'high'] as const;
 type ImageQualityChoice = (typeof IMAGE_QUALITIES)[number];
 
-const FAILURE_KEYS: Readonly<Record<string, keyof Omit<CreativeStudioLabels, 'jobFailed'>>> = {
+const FAILURE_KEYS: Readonly<
+  Record<string, keyof Omit<CreativeStudioLabels, 'jobFailed' | 'colourBalance'>>
+> = {
   INSUFFICIENT_CREDITS: 'insufficientCredits',
   QUOTA_EXCEEDED: 'insufficientCredits',
   AI_PAUSED: 'aiPaused',
@@ -115,6 +130,7 @@ export function CreativeStudioView({
   labels,
   initialResult,
   identity = null,
+  colourBalance: balanceSetup = null,
 }: {
   readonly locale: string;
   readonly brandId: string;
@@ -124,6 +140,11 @@ export function CreativeStudioView({
   readonly initialResult: CreativeResultView | null;
   /** What the image draws on — opened from the purple line. */
   readonly identity?: ReactNode;
+  /**
+   * 4b (D-627) — the colour balance row; null when the brand's palette has
+   * fewer than three colours (the row is then not shown and nothing is sent).
+   */
+  readonly colourBalance?: ColourBalanceSetup | null;
 }) {
   const router = useRouter();
   const fieldId = useId();
@@ -139,6 +160,13 @@ export function CreativeStudioView({
   // PR B — the brand's real logo (on by default) and an optional headline.
   const [addLogo, setAddLogo] = useState(true);
   const [headline, setHeadline] = useState('');
+  /*
+   * 4b (D-627) — THE COLOUR BALANCE SENT WITH THE IMAGE: the brand's default
+   * (else the platform's) until the reader moves it. Adds no credits.
+   */
+  const [colourBalance, setColourBalance] = useState<ColourBalance | null>(() =>
+    balanceSetup ? initialColourBalance(balanceSetup) : null,
+  );
   const [busy, setBusy] = useState(false);
   /*
    * A SYNCHRONOUS GUARD, BECAUSE `busy` IS NOT ONE.
@@ -254,7 +282,7 @@ export function CreativeStudioView({
       let started = false;
 
       // A different logo choice or headline is a different ask, with its own key.
-      const signature = `${targetFormatKey}::${quality}::${addLogo ? 1 : 0}::${headline.trim()}::${brief.trim()}`;
+      const signature = `${targetFormatKey}::${quality}::${addLogo ? 1 : 0}::${headline.trim()}::${colourBalance ? formatColourBalance(colourBalance) : '-'}::${brief.trim()}`;
       if (attempt.current?.signature !== signature) {
         attempt.current = { signature, key: crypto.randomUUID() };
       }
@@ -267,6 +295,7 @@ export function CreativeStudioView({
           quality,
           addLogo,
           ...(headline.trim() !== '' ? { headline: headline.trim() } : {}),
+          ...(colourBalance ? { colourBalance } : {}),
           // ONE KEY PER ATTEMPT — see `attempt` above for why it is held in a
           // ref rather than minted here (AC-28.6).
           idempotencyKey,
@@ -290,7 +319,7 @@ export function CreativeStudioView({
         if (!started) setBusy(false);
       }
     },
-    [brandId, brief, busy, labels, post, quality, addLogo, headline],
+    [brandId, brief, busy, labels, post, quality, addLogo, headline, colourBalance],
   );
 
   /*
@@ -308,6 +337,8 @@ export function CreativeStudioView({
         formatKey: job.formatKey,
         previewToken: followed.previewToken,
         name: followed.name ?? '',
+        colourBalance: job.colourBalance ?? null,
+        colourBalanceMeasured: job.colourBalanceMeasured ?? null,
       });
       attempt.current = null;
       setJobId(null);
@@ -560,6 +591,17 @@ export function CreativeStudioView({
             </span>
           )}
 
+          {balanceSetup && colourBalance && labels.colourBalance ? (
+            <ColourBalanceRow
+              locale={locale}
+              brandId={brandId}
+              setup={balanceSetup}
+              labels={labels.colourBalance}
+              value={colourBalance}
+              onChange={setColourBalance}
+            />
+          ) : null}
+
           <button
             type="button"
             className="bsp-btn bsp-pur bsp-gen-go"
@@ -695,6 +737,16 @@ export function CreativeStudioView({
               <span className="bsp-gen-hint" data-testid="creative-saved">
                 {labels.saved}
               </span>
+              {/* 4b (D-627) — what was asked for beside what the image holds. */}
+              {result.colourBalance &&
+              result.colourBalanceMeasured &&
+              labels.colourBalanceResult ? (
+                <span className="bsp-gen-hint" data-testid="creative-colour-balance-result">
+                  {labels.colourBalanceResult
+                    .replace('{target}', formatColourBalance(result.colourBalance))
+                    .replace('{measured}', formatColourBalance(result.colourBalanceMeasured))}
+                </span>
+              ) : null}
 
               {result.previewToken ? (
                 <Dialog

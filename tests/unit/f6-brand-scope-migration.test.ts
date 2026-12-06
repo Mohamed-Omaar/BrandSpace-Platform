@@ -107,6 +107,8 @@ describe('F6 — the brandScope migration', () => {
       '20261114120100_note_reminder_email_preference',
       // F-110: a secret version is never deleted.
       '20261205120000_secret_version_no_delete',
+      // 4b (D-627): the brand colour balance and the job's target and measurement.
+      '20261205130000_colour_balance',
     ]);
     expect(EXPECTED_MIGRATIONS[at - 1]).toBe(
       '20261012092000_publish_job_published_population_index',

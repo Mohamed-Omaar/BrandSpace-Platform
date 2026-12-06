@@ -115,6 +115,8 @@ describe('connectors A — handles and subjects', () => {
       '20261114120100_note_reminder_email_preference',
       // F-110: a secret version is never deleted.
       '20261205120000_secret_version_no_delete',
+      // 4b (D-627): the brand colour balance and the job's target and measurement.
+      '20261205130000_colour_balance',
     ]);
   });
 });

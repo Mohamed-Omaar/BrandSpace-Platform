@@ -118,4 +118,5 @@ export const EXPECTED_MIGRATIONS: readonly string[] = [
   '20261114120000_personal_notes_avatars_workspace_logo',
   '20261114120100_note_reminder_email_preference',
   '20261205120000_secret_version_no_delete',
+  '20261205130000_colour_balance',
 ];

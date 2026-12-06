@@ -65,7 +65,7 @@ describe('D-568 · the AI apps token key, scoped to the workspace', () => {
   });
 
   it('comes directly after the AI apps migration, and only the D-573 platform ceiling follows', () => {
-    expect(EXPECTED_MIGRATIONS.slice(-16)).toEqual([
+    expect(EXPECTED_MIGRATIONS.slice(-17)).toEqual([
       '20261023090000_ai_app_connections',
       NAME,
       '20261027100000_ai_platform_spend_ceiling',
@@ -91,6 +91,8 @@ describe('D-568 · the AI apps token key, scoped to the workspace', () => {
       '20261114120100_note_reminder_email_preference',
       // F-110: a secret version is never deleted.
       '20261205120000_secret_version_no_delete',
+      // 4b (D-627): the brand colour balance and the job's target and measurement.
+      '20261205130000_colour_balance',
     ]);
   });
 });
