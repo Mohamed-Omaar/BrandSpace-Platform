@@ -196,7 +196,7 @@ describe('D-566 · the AI apps migration', () => {
   });
 
   it('comes directly after connectors B; only its D-112 fix (D-568) and the D-573 ceiling follow', () => {
-    expect(EXPECTED_MIGRATIONS.slice(-17)).toEqual([
+    expect(EXPECTED_MIGRATIONS.slice(-18)).toEqual([
       '20261022092000_publish_job_handle_lookup_index',
       NAME,
       '20261023091000_ai_app_token_replaced_scoped',
@@ -222,6 +222,8 @@ describe('D-566 · the AI apps migration', () => {
       // PR D (D-609): personal notes and reminders, avatars, the workspace logo.
       '20261114120000_personal_notes_avatars_workspace_logo',
       '20261114120100_note_reminder_email_preference',
+      // F-110: a secret version is never deleted.
+      '20261205120000_secret_version_no_delete',
       // 4b (D-627): the brand colour balance and the job's target and measurement.
       '20261205130000_colour_balance',
     ]);

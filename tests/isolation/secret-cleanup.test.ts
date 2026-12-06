@@ -4,6 +4,7 @@ import { PLATFORM_PERMISSIONS } from '@brandspace/shared';
 import { ensurePlatformRole, platformRoleClient } from './fixtures';
 import {
   deleteTestSecrets,
+  purgeSecretRecords,
   isTestSecretProvider,
   testSecretProvider,
 } from '../support/secret-fixtures';
@@ -129,7 +130,7 @@ describe('cleanup removes exactly what one run created', () => {
 
     // Remove the probe explicitly by id — not through the cleanup helper, which
     // is exactly the point: it cannot reach this row.
-    await prisma.secretRecord.delete({ where: { id: production.id } });
+    await purgeSecretRecords([production.id]);
   });
 
   it('is idempotent: a second cleanup finds nothing and does not fail', async () => {

@@ -129,6 +129,8 @@ describe('M5 — order and schema', () => {
       // PR D (D-609): personal notes and reminders, avatars, the workspace logo.
       '20261114120000_personal_notes_avatars_workspace_logo',
       '20261114120100_note_reminder_email_preference',
+      // F-110: a secret version is never deleted.
+      '20261205120000_secret_version_no_delete',
       // 4b (D-627): the brand colour balance and the job's target and measurement.
       '20261205130000_colour_balance',
     ]);

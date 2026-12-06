@@ -5,6 +5,7 @@ import { SecretService } from '@brandspace/secrets';
 import { IntegrationsService, findIntegration } from '@brandspace/integrations';
 import { PLATFORM_PERMISSIONS } from '@brandspace/shared';
 import { appRoleClient, ensurePlatformRole, platformRoleClient } from './fixtures';
+import { purgeSecretRecords } from '../support/secret-fixtures';
 
 /**
  * THE INTEGRATIONS HUB AS THE OWNER-FACING CONFIGURATION SURFACE — the Phase 10
@@ -107,8 +108,7 @@ async function resetProviderSlot(): Promise<void> {
     where: { ref_environment: { ref, environment: ENV } },
   });
   if (record) {
-    await platform.secretVersion.deleteMany({ where: { secretRecordId: record.id } });
-    await platform.secretRecord.delete({ where: { id: record.id } });
+    await purgeSecretRecords([record.id]);
   }
 
   const document = (await configuration.get('integrations.payment', ENV)) as {

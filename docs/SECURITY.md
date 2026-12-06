@@ -824,6 +824,11 @@ zero rows would mean the grant still exists and only a policy stands between the
 `secret_version`. Each has RLS **enabled and forced**, a policy naming `brandspace_platform` only, and every
 privilege revoked from `brandspace_app`.
 
+The platform role holds no DELETE on the two secret tables, and a trigger refuses any `secret_version` delete
+without `app.secret_purge = 'on'` in the same transaction (F-110, D-626). Only the tables' owner can purge (test
+cleanup, or a deliberate operator action): it lifts FORCE inside one transaction, turns the switch on, and restores
+FORCE before committing. No policy names any other role.
+
 `platform_user` was added to this list in Phase 2A after the Control Center tests found it readable by the
 tenant role — the identity migration created it and the RLS migration's blanket `GRANT ... ON ALL TABLES`
 covered it, while no policy was ever written. The tenant role could read the Platform Owner's Argon2id
