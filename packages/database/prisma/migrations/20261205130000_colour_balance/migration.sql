@@ -28,6 +28,9 @@ ALTER TABLE "brand" ADD COLUMN "colourBalance" JSONB;
 ALTER TABLE "brand" ADD CONSTRAINT "brand_colourBalance_valid" CHECK (
   "colourBalance" IS NULL OR (
         jsonb_typeof("colourBalance") = 'object'
+    -- All three keys present: a missing key would make the conditions below NULL,
+    -- and a CHECK that is NULL passes (owner amendment, 2026-12-05).
+    AND "colourBalance" ?& ARRAY['main', 'second', 'accent']
     AND ("colourBalance" - 'main' - 'second' - 'accent') = '{}'::jsonb
     AND jsonb_typeof("colourBalance"->'main')   = 'number'
     AND jsonb_typeof("colourBalance"->'second') = 'number'

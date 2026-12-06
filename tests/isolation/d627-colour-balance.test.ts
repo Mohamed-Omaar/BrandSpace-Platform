@@ -352,25 +352,19 @@ describe('D-627 · the CHECK holds the rule in the database itself', () => {
   });
 
   /*
-   * A GAP IN THE APPROVED SQL, RECORDED RATHER THAN HIDDEN. With a key missing,
-   * `"colourBalance"->'accent'` is NULL, so the CHECK's conditions are NULL,
-   * and a CHECK whose result is NULL passes. The approved SQL is used exactly
-   * as approved; the application refuses this shape before it is written
-   * (`colourBalanceSchema`, the unit tests), and every reader parses the
-   * column and reads an invalid value as no balance. If the CHECK is tightened
-   * later (e.g. `"colourBalance" ?& array['main','second','accent']`), this
-   * test is the one to flip.
+   * A KEY MISSING IS REFUSED BY THE DATABASE TOO (owner amendment, 2026-12-05).
+   * Without `?& ARRAY['main','second','accent']` a missing key made the CHECK's
+   * conditions NULL, and a CHECK whose result is NULL passes; this test used to
+   * pin that gap ("KNOWN GAP: … lets a split with a key missing through").
    */
-  it('KNOWN GAP: the CHECK lets a split with a key missing through (NULL passes a CHECK)', async () => {
-    await platform.brand.update({
-      where: { id: fixtures.a.brandId },
-      data: { colourBalance: { main: 70, second: 30 } },
-    });
-    expect(await stored(fixtures.a.brandId)).toEqual({ main: 70, second: 30 });
-    await platform.brand.update({
-      where: { id: fixtures.a.brandId },
-      data: { colourBalance: { main: 60, second: 30, accent: 10 } },
-    });
+  it('the CHECK refuses a split with a key missing', async () => {
+    const before = await stored(fixtures.a.brandId);
+    for (const colourBalance of [{ main: 70, second: 30 }, { main: 100 }, {}]) {
+      await expect(
+        platform.brand.update({ where: { id: fixtures.a.brandId }, data: { colourBalance } }),
+      ).rejects.toThrow(/brand_colourBalance_valid/);
+    }
+    expect(await stored(fixtures.a.brandId)).toEqual(before);
   });
 
   it('refuses 60/30/15 from the application role inside the workspace too', async () => {
