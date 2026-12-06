@@ -94,6 +94,8 @@ describe('M4 — the asks-first expiry index', () => {
       // PR D (D-609): personal notes and reminders, avatars, the workspace logo.
       '20261114120000_personal_notes_avatars_workspace_logo',
       '20261114120100_note_reminder_email_preference',
+      // F-110: a secret version is never deleted.
+      '20261205120000_secret_version_no_delete',
     ]);
     expect(EXPECTED_MIGRATIONS[at - 1]).toBe('20261013090000_brand_scope_not_null');
   });

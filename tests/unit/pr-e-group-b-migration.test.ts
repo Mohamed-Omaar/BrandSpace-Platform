@@ -68,7 +68,7 @@ describe('PR E — the Group B fields', () => {
   });
 
   it('comes directly after batch 7 PR C, and only connectors A and B, the AI apps migrations and the D-573 ceiling follow it', () => {
-    expect(EXPECTED_MIGRATIONS.slice(-21)).toEqual([
+    expect(EXPECTED_MIGRATIONS.slice(-22)).toEqual([
       '20261016090000_content_item_publish_time',
       NAME,
       '20261021090000_connectors_a_handles_and_subjects',
@@ -102,6 +102,8 @@ describe('PR E — the Group B fields', () => {
       // PR D (D-609): personal notes and reminders, avatars, the workspace logo.
       '20261114120000_personal_notes_avatars_workspace_logo',
       '20261114120100_note_reminder_email_preference',
+      // F-110: a secret version is never deleted.
+      '20261205120000_secret_version_no_delete',
     ]);
   });
 });

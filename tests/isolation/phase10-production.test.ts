@@ -11,6 +11,7 @@ import {
 } from '@brandspace/auth';
 import { SecretService } from '@brandspace/secrets';
 import { appRoleClient } from './fixtures';
+import { purgeSecretRecords } from '../support/secret-fixtures';
 
 /**
  * PRODUCTION-MODE NEGATIVE TESTS - Phase 10 section 28.
@@ -336,8 +337,7 @@ describe('a stored secret never comes back', () => {
      */
     const record = await platform.secretRecord.findFirst({ where: { ref } });
     if (record) {
-      await platform.secretVersion.deleteMany({ where: { secretRecordId: record.id } });
-      await platform.secretRecord.delete({ where: { id: record.id } });
+      await purgeSecretRecords([record.id]);
     }
   }, 60_000);
 });

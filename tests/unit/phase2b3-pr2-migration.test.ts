@@ -91,6 +91,8 @@ describe('M2 — PREFLIGHT_REFUSED on PublishAttemptOutcome', () => {
       // PR D (D-609): personal notes and reminders, avatars, the workspace logo.
       '20261114120000_personal_notes_avatars_workspace_logo',
       '20261114120100_note_reminder_email_preference',
+      // F-110: a secret version is never deleted.
+      '20261205120000_secret_version_no_delete',
     ]);
   });
 
