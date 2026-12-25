@@ -1006,6 +1006,42 @@ export class ContentCalendarService {
     );
   }
 
+  /**
+   * D-566 — POSTS WITH A PROPOSED TIME AND NOTHING SCHEDULED, between two
+   * workspace-local `YYYY-MM-DDTHH:mm` times (inclusive).
+   *
+   * THE ONE READ of a proposed time, shared by the Calendar and My Space
+   * (D-628), so the two never list different posts. Under RLS and the member's
+   * BrandScope; a post that already has a live slot is on the calendar as
+   * itself and is not returned twice.
+   */
+  async listProposed(input: {
+    from: string;
+    to: string;
+    brandId?: string | undefined;
+    /** The caller's membership scope. Empty/absent is UNRESTRICTED. */
+    brandScope?: readonly string[] | null | undefined;
+    campaignId?: string | undefined;
+    platformKey?: string | undefined;
+  }): Promise<
+    { readonly id: string; readonly title: string; readonly proposedLocalTime: string | null }[]
+  > {
+    return this.#db.contentItem.findMany({
+      where: {
+        deletedAt: null,
+        status: { in: ['DRAFT', 'IN_REVIEW', 'CHANGES_REQUESTED', 'APPROVED'] },
+        proposedLocalTime: { gte: input.from, lte: input.to },
+        calendarSlots: { none: { status: { notIn: ['CANCELLED', 'FAILED'] } } },
+        ...brandIdQueryFilter({ brandId: input.brandId, brandScope: input.brandScope }),
+        ...(input.campaignId ? { campaignId: input.campaignId } : {}),
+        ...(input.platformKey ? { variants: { some: { platformKey: input.platformKey } } } : {}),
+      },
+      orderBy: [{ proposedLocalTime: 'asc' }, { id: 'asc' }],
+      take: 300,
+      select: { id: true, title: true, proposedLocalTime: true },
+    });
+  }
+
   /** One slot, or a 404 shaped like any other miss. */
   async getSlot(slotId: string, actorBrandScope: readonly string[]): Promise<CalendarSlotView> {
     return this.#viewOf(await this.#requireSlot(slotId, actorBrandScope));

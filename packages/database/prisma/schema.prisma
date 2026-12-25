@@ -335,6 +335,8 @@ model User {
   // PR D (D-607): the person's private notes and their reminders.
   personalNotes         PersonalNote[]
   personalNoteReminders PersonalNoteReminder[]
+  personalItems         PersonalItem[]
+  personalSpaceLayouts  PersonalSpaceLayout[]
 
   @@index([status])
   @@map("user")
@@ -598,6 +600,8 @@ model Workspace {
   // PR D (D-607): each person's private notes here, and their reminders.
   personalNotes         PersonalNote[]
   personalNoteReminders PersonalNoteReminder[]
+  personalItems         PersonalItem[]
+  personalSpaceLayouts  PersonalSpaceLayout[]
 
   @@index([status])
   @@index([ownerUserId])
@@ -6936,4 +6940,56 @@ model PersonalNoteReminder {
   @@unique([workspaceId, id], map: "personal_note_reminder_workspaceId_id_key")
   @@index([ownerUserId], map: "personal_note_reminder_ownerUserId_idx")
   @@map("personal_note_reminder")
+}
+
+// ---------------------------------------------------------------------------
+// MY SPACE, STAGE 1 (D-628) — A PERSON'S OWN TASKS, EVENTS AND PAGE LAYOUT.
+//
+// TENANT AND PERSONAL, under D-609's rules: the policy compares the workspace
+// AND the signed-in person, and the platform role has no privilege on either
+// table. Both go with the workspace and with the person's account.
+// ---------------------------------------------------------------------------
+
+model PersonalItem {
+  id              String    @id @default(uuid()) @db.Uuid
+  workspaceId     String    @db.Uuid
+  ownerUserId     String    @db.Uuid
+  /// TASK or EVENT (CHECK).
+  kind            String
+  /// CUSTOMER CONTENT, private to the owner. 1 to 200 characters, not blank.
+  title           String
+  /// The date typed, with no zone. Null is "Later" (a task only).
+  localDate       DateTime? @db.Date
+  /// Minutes after midnight, 0 to 1439. Null is any time that day.
+  startMinute     Int?
+  /// An event with a time only.
+  durationMinutes Int?
+  important       Boolean   @default(false)
+  doneAt          DateTime? @db.Timestamptz(6)
+  createdAt       DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt       DateTime  @default(now()) @updatedAt @db.Timestamptz(6)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "personal_item_workspace_fkey")
+  owner     User      @relation(fields: [ownerUserId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "personal_item_owner_fkey")
+
+  @@index([workspaceId, ownerUserId, localDate, startMinute], map: "personal_item_owner_day_idx")
+  @@index([ownerUserId], map: "personal_item_ownerUserId_idx")
+  @@map("personal_item")
+}
+
+model PersonalSpaceLayout {
+  id          String   @id @default(uuid()) @db.Uuid
+  workspaceId String   @db.Uuid
+  ownerUserId String   @db.Uuid
+  /// Widget ids, places and sizes only; parsed by `parseSpaceLayout`.
+  layout      Json
+  createdAt   DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt   DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "personal_space_layout_workspace_fkey")
+  owner     User      @relation(fields: [ownerUserId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "personal_space_layout_owner_fkey")
+
+  @@unique([workspaceId, ownerUserId], map: "personal_space_layout_workspaceId_ownerUserId_key")
+  @@index([ownerUserId], map: "personal_space_layout_ownerUserId_idx")
+  @@map("personal_space_layout")
 }

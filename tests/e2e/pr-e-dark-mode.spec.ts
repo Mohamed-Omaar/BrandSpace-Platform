@@ -248,6 +248,8 @@ const DASHBOARD_PAGES: ReadonlyArray<readonly string[]> = [
    * is the light pill with dark text, as on every other settings page).
    */
   ['notes?tab=mine', 'notes?tab=mine&note=new', 'settings/security', 'workspaces'],
+  // D-628: My Space.
+  ['my-space'],
 ];
 const ENTRY_PAGES = ['sign-in', 'sign-up', 'reset'] as const;
 const CONSOLE_PAGES = [

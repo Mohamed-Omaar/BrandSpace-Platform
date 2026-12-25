@@ -209,13 +209,14 @@ for (const locale of ['en', 'ar'] as const) {
   });
 }
 
-test('Settings → Data offers "Download my notes" to every member', async ({ page, isMobile }) => {
+// D-628: the download holds the person's tasks and events too, and is one link.
+test('Settings → Data offers the person’s own My Space data', async ({ page, isMobile }) => {
   test.skip(isMobile === true, 'the desktop run covers it');
   await signInAs(page, 'owner', 'en');
   await page.goto(`${DASHBOARD_BASE_URL}/en/settings/data`);
   await expect(page.getByTestId('data-download-myNotes')).toHaveAttribute(
     'href',
-    '/en/notes/export',
+    '/en/my-space/export',
   );
 });
 

@@ -30,6 +30,9 @@ export const ROUTE_SCOPES: Readonly<Record<string, BrandScopeKind>> = {
   // --- Workspace-scoped: about the tenant, not about a brand ----------------
   '/activity': 'workspace',
   '/notifications': 'workspace',
+  // My Space (D-628): one person's private page. The rail's brand does not
+  // narrow it; the posts on it stay within the member's own brand scope.
+  '/my-space': 'workspace',
   '/members': 'workspace',
   '/permissions': 'workspace',
   '/plan': 'workspace',

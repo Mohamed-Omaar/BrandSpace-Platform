@@ -107,6 +107,8 @@ interface NavEntry {
  */
 const NAV: readonly NavEntry[] = [
   { href: '/overview', key: 'nav.overview', permission: null, glyph: 'home' },
+  // D-628 — My Space: the member's own private page, open to every member.
+  { href: '/my-space', key: 'nav.mySpace', permission: null, glyph: 'mySpace' },
   /*
    * PR B (owner decision, D-594) — "Copilot", right under Home: the one
    * assistant's full page. The floating button on every other page opens the
@@ -212,8 +214,8 @@ function railPathFromRequest(requestPath: string | null): string | undefined {
 }
 
 const NAV_GROUPS: readonly { titleKey: MessageKey | null; hrefs: readonly string[] }[] = [
-  // PR B (D-594): Copilot, right under Home.
-  { titleKey: null, hrefs: ['/overview', '/copilot'] },
+  // D-628: My Space, between Home and Copilot (PR B, D-594).
+  { titleKey: null, hrefs: ['/overview', '/my-space', '/copilot'] },
   { titleKey: 'nav.group.brand', hrefs: ['/brand-brain'] },
   { titleKey: 'nav.group.plan', hrefs: ['/strategy', '/campaigns'] },
   { titleKey: 'nav.group.create', hrefs: ['/content', '/assets'] },

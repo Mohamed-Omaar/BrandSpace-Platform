@@ -10,7 +10,7 @@ import {
 } from '@brandspace/content';
 import { TenantOnboardingPolicySource, industryKeyFor } from '@brandspace/onboarding';
 import { QUOTA_FEATURES } from '@brandspace/entitlements';
-import { brandIdQueryFilter, systemClock } from '@brandspace/shared';
+import { systemClock } from '@brandspace/shared';
 import type {
   ApprovalStatus,
   CalendarDay,
@@ -281,19 +281,13 @@ export default async function CalendarPage({
       .slice(0, 10);
     const proposed = filterStatus
       ? []
-      : await services.db.contentItem.findMany({
-          where: {
-            deletedAt: null,
-            status: { in: ['DRAFT', 'IN_REVIEW', 'CHANGES_REQUESTED', 'APPROVED'] },
-            proposedLocalTime: { gte: `${proposedFrom}T00:00`, lte: `${proposedTo}T23:59` },
-            calendarSlots: { none: { status: { notIn: ['CANCELLED', 'FAILED'] } } },
-            ...brandIdQueryFilter({ brandId: filterBrand, brandScope: workspace.brandScope }),
-            ...(filterCampaign ? { campaignId: filterCampaign } : {}),
-            ...(filterPlatform ? { variants: { some: { platformKey: filterPlatform } } } : {}),
-          },
-          orderBy: [{ proposedLocalTime: 'asc' }, { id: 'asc' }],
-          take: 300,
-          select: { id: true, title: true, proposedLocalTime: true },
+      : await calendar.listProposed({
+          from: `${proposedFrom}T00:00`,
+          to: `${proposedTo}T23:59`,
+          brandId: filterBrand,
+          brandScope: workspace.brandScope,
+          campaignId: filterCampaign,
+          platformKey: filterPlatform,
         });
     /*
      * THE ONE QUIET SUGGESTION (D-290): a weekday nothing went on for the last

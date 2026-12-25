@@ -48,6 +48,8 @@ function navHrefs(): readonly string[] {
  */
 const RAIL: readonly string[] = [
   '/overview',
+  // D-628: every member's own page, between Home and Copilot.
+  '/my-space',
   // PR B (D-594): Copilot is back on the rail, right under Home.
   '/copilot',
   '/brand-brain',

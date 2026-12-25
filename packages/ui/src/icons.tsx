@@ -487,3 +487,21 @@ export function EmptyBoxIcon(props: IconProps) {
     </Icon>
   );
 }
+
+/** D-628 — the six dots of a handle that can be dragged. */
+export function GripIcon(props: IconProps) {
+  return (
+    <Icon {...props} strokeWidth={2.5}>
+      <path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" />
+    </Icon>
+  );
+}
+
+/** D-628 — important; `filled` when it is. */
+export function StarIcon({ filled = false, ...props }: IconProps & { readonly filled?: boolean }) {
+  return (
+    <Icon {...props} fill={filled ? 'currentColor' : 'none'}>
+      <path d="m12 3.75 2.5 5.2 5.75.75-4.2 3.95 1.05 5.7L12 16.6l-5.1 2.75 1.05-5.7L3.75 9.7l5.75-.75z" />
+    </Icon>
+  );
+}

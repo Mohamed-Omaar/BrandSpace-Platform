@@ -17,6 +17,7 @@ import { signIn } from './own-workspace';
 
 const EXPECTED: readonly (readonly [string, string])[] = [
   ['/overview', 'nav-overview'],
+  ['/my-space', 'nav-my-space'],
   ['/brand-brain', 'nav-brand-brain'],
   ['/brand-brain?tab=look', 'nav-brand-brain'],
   ['/strategy', 'nav-strategy'],

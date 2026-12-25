@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { redirect } from 'next/navigation';
 import { initialsFrom } from '@brandspace/ui';
 import {
   NOTE_MANAGE_PERMISSION,
@@ -66,6 +67,15 @@ export default async function NotesPage({
   const access = await requireWorkspacePage(locale, '/notes');
   const { messageLocale } = access.session;
   const t = translator(messageLocale);
+  /*
+   * D-628 — A PERSON'S OWN NOTES ARE THEIRS WHATEVER THEIR ROLE. A member who
+   * may not open the team's conversations still has My notes, in My Space: a
+   * reminder's link opens the note there instead of a refusal.
+   */
+  if (!access.allowed && (query['tab'] === 'mine' || typeof query['note'] === 'string')) {
+    const note = typeof query['note'] === 'string' ? query['note'] : '';
+    redirect(`/${locale}/my-space${/^[0-9a-f-]{36}$/i.test(note) ? `?note=${note}` : ''}`);
+  }
   if (!access.allowed) return <NoAccessPage locale={locale} access={access} />;
   const { customer, workspace } = access.session;
 

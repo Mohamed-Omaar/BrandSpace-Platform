@@ -29,6 +29,11 @@ defect. The prototype's Arabic wording is not ported (an allowed difference); it
 | Calendar                                  | التقويم                                                                           | Calendar                           |
 | Strategy / pillar                         | الاستراتيجية / محور (plural محاور)                                                | Strategy / Pillar                  |
 | Notes                                     | الملاحظات                                                                         | Notes                              |
+| My Space (D-628)                          | مساحتي الخاصة                                                                     | My Space                           |
+| Task / checklist                          | مهمة (plural مهام) / قائمة المهام                                                 | Task / Checklist                   |
+| Event (in My Space)                       | حدث (plural أحداث)                                                                | Event                              |
+| Reminder                                  | تذكير (plural تذكيرات)                                                            | Reminder                           |
+| Widget (in My Space)                      | قسم (plural أقسام)                                                                | Widget                             |
 | Notification                              | إشعار (plural إشعارات)                                                            | Notification                       |
 | Team / member / role                      | الفريق / عضو / دور                                                                | Team / Member / Role               |
 | Settings                                  | الإعدادات                                                                         | Settings                           |

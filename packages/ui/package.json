@@ -10,6 +10,7 @@
     "./tokens.css": "./src/tokens.css",
     "./brand-brain.css": "./src/brand-brain.css",
     "./content-studio.css": "./src/content-studio.css",
+    "./my-space.css": "./src/my-space.css",
     "./prototype.css": "./src/prototype.css",
     "./entry.css": "./src/entry.css",
     "./gallery-console.css": "./src/gallery-console.css"

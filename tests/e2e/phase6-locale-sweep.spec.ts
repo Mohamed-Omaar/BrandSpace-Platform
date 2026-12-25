@@ -49,6 +49,7 @@ async function signIn(page: Page): Promise<void> {
 /** Every signed-in customer route without a path parameter. */
 const ROUTES = [
   '/overview',
+  '/my-space',
   '/analytics',
   '/intelligence',
   '/brand-brain',

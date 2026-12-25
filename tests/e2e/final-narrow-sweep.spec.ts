@@ -30,6 +30,7 @@ function credentials(): E2eAdminCredentials {
 
 const SCREENS = [
   '/overview',
+  '/my-space',
   '/analytics',
   '/intelligence',
   '/brand-brain',
