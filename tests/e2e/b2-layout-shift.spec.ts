@@ -65,3 +65,33 @@ for (const locale of ['en', 'ar'] as const) {
     }
   });
 }
+
+/*
+ * The race made certain: the page is painted before its code arrives, as on a
+ * slow phone. The first-visit hint has to be there from that first paint, and
+ * once closed it must not come back even for a moment.
+ */
+for (const path of ['brand-brain', 'strategy'] as const) {
+  test(`the first-visit hint moves nothing when the page's code arrives late (${path})`, async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    await signIn(page, 'en');
+    const hint = page.getByTestId(path === 'strategy' ? 'hint-strategy' : 'hint-brain');
+    await page.route('**/_next/static/**/*.js*', async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 1_500));
+      await route.continue();
+    });
+
+    expect(await layoutShift(page, `/en/${path}`), 'first visit').toBeLessThan(0.1);
+    await expect(hint).toBeVisible();
+    await hint.getByRole('button').click();
+    await expect(hint).toHaveCount(0);
+
+    await page.goto(`${DASHBOARD_BASE_URL}/en/${path}`, { waitUntil: 'commit' });
+    await expect(page.locator('main h1, header h1').first()).toBeVisible();
+    await expect(hint, 'closed before the code arrives').toBeHidden();
+    expect(await layoutShift(page, `/en/${path}`), 'after closing it').toBeLessThan(0.1);
+    await expect(hint).toHaveCount(0);
+  });
+}

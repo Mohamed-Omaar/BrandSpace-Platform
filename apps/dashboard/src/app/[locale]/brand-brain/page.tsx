@@ -1,4 +1,5 @@
 import { colorTokens, spacingTokens, typographyTokens, CONTROL_CLASS } from '@brandspace/ui';
+import { headers } from 'next/headers';
 import { FirstVisitHint } from '../../../components/first-visit-hint';
 import { sourceFailureText } from '../../../server/source-failure';
 import { sourceUploadRules } from '../../../server/upload-rules';
@@ -924,6 +925,7 @@ export default async function BrandBrainPage({
         text={t(aiChat ? 'hint.brain' : 'hint.brainNoChat')}
         closeLabel={t('hint.close')}
         testId="hint-brain"
+        nonce={(await headers()).get('x-nonce') ?? undefined}
       />
       <BrandBrainView
         sourceRules={sourceRules}

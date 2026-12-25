@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { headers } from 'next/headers';
 import { FirstVisitHint } from '../../../components/first-visit-hint';
 import {
   brandBrainChangedSince,
@@ -343,6 +344,7 @@ export default async function StrategyPage({
               text={t(aiStrategy ? 'hint.strategy' : 'hint.strategyNoAi')}
               closeLabel={t('hint.close')}
               testId="hint-strategy"
+              nonce={(await headers()).get('x-nonce') ?? undefined}
             />
             <nav
               className="bsp-seg bsp-sp-seg"
