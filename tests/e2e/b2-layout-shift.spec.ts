@@ -95,3 +95,58 @@ for (const path of ['brand-brain', 'strategy'] as const) {
     await expect(hint).toHaveCount(0);
   });
 }
+
+test("the areas around the Brand Brain orb are in their places before the page's code arrives", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  await signIn(page, 'ar');
+  await page.route('**/_next/static/**/*.js*', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 3_000));
+    await route.continue();
+  });
+  const nodes = page.locator('[data-testid^="orb-node-"]');
+  const places = () =>
+    nodes.evaluateAll((all) =>
+      all.map((node) => {
+        const stage = node.parentElement!.getBoundingClientRect();
+        const box = node.getBoundingClientRect();
+        return [
+          box.x + box.width / 2 - stage.x - stage.width / 2,
+          box.y + box.height / 2 - stage.y - stage.height / 2,
+        ] as const;
+      }),
+    );
+  // The canvas keeps its default 300 pixels until the page's code sizes it.
+  const sized = () =>
+    page
+      .getByTestId('brand-orb')
+      .locator('canvas')
+      .evaluate((canvas) => (canvas as HTMLCanvasElement).width !== 300);
+
+  await page.goto(`${DASHBOARD_BASE_URL}/ar/brand-brain`, { waitUntil: 'commit' });
+  await expect(nodes).toHaveCount(6);
+  await expect(nodes.first()).toBeVisible();
+  const before = await places();
+  expect(await sized(), 'measured before the code arrived').toBe(false);
+  await expect.poll(sized).toBe(true);
+  await page.waitForTimeout(100);
+  const after = await places();
+  /*
+   * The orbit turns 0.000012 radians a millisecond, counted from the page's
+   * start, and its widest reach is 0.43 of the stage's height. So the furthest
+   * a node may have turned is known; two pixels more are for rounding.
+   */
+  const turned = await page.evaluate(
+    () =>
+      performance.now() *
+      0.000012 *
+      0.43 *
+      document.querySelector('[data-testid="brand-orb"]')!.getBoundingClientRect().height,
+  );
+  for (const [index, place] of after.entries()) {
+    const first = before[index]!;
+    const moved = Math.hypot(place[0] - first[0], place[1] - first[1]);
+    expect(moved, `area ${index} turned, not jumped`).toBeLessThan(turned + 2);
+  }
+});
