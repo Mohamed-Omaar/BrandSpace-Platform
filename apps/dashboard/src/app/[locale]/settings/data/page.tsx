@@ -99,8 +99,9 @@ export default async function DataControlsPage({
       ? [{ key: 'brandSources', available: true, href: '/brand-brain' }]
       : []),
     { key: 'workspaceExport', available: false },
-    // PR D (D-609, owner condition 2): every member's own notes, theirs alone.
-    { key: 'myNotes', available: true, href: '/notes/export', download: true },
+    // D-609, D-628: the reader's own My Space data, theirs alone. Every member
+    // has the same download in My Space itself; this page is for admins only.
+    { key: 'myNotes', available: true, href: '/my-space/export', download: true },
   ];
 
   const surface = controls.filter((control) => control.key === 'workspaceExport');

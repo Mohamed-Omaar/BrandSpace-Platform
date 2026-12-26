@@ -1,10 +1,11 @@
 import 'server-only';
 import { withWorkspacePerson } from '@brandspace/database';
-import { PersonalNotesService } from '@brandspace/collaboration';
+import { PersonalNotesService, PersonalSpaceService } from '@brandspace/collaboration';
 import { requireWorkspace, type WorkspaceSession } from './customer-context';
 
 /**
- * PR D (D-609) — THE ONLY DOOR TO A PERSON'S PRIVATE NOTES IN THE DASHBOARD.
+ * PR D (D-609) — THE ONLY DOOR TO A PERSON'S PRIVATE DATA IN THE DASHBOARD:
+ * their notes, and since D-628 their My Space items and page layout.
  *
  * Owner condition 4: `app.user_id` is set ONLY here, and only from the
  * SIGNED-IN SESSION — `requireWorkspace` resolves the customer from the
@@ -14,14 +15,31 @@ import { requireWorkspace, type WorkspaceSession } from './customer-context';
  * callback runs. No user id is ever taken from a form, a query string or a
  * header: nothing in `fn`'s inputs can change whose notes it reaches.
  */
-export async function inPersonalNotes<T>(
+export async function inPersonalSpace<T>(
   locale: string,
-  fn: (notes: PersonalNotesService, session: WorkspaceSession) => Promise<T>,
+  fn: (
+    own: { readonly notes: PersonalNotesService; readonly space: PersonalSpaceService },
+    session: WorkspaceSession,
+  ) => Promise<T>,
 ): Promise<T> {
   const session = await requireWorkspace(locale);
   const workspaceId = session.workspace.workspaceId;
   const ownerUserId = session.customer.userId;
   return withWorkspacePerson(workspaceId, ownerUserId, (db) =>
-    fn(new PersonalNotesService({ db, workspaceId, ownerUserId }), session),
+    fn(
+      {
+        notes: new PersonalNotesService({ db, workspaceId, ownerUserId }),
+        space: new PersonalSpaceService({ db, workspaceId, ownerUserId }),
+      },
+      session,
+    ),
   );
+}
+
+/** The same door, for a screen that needs the notes alone. */
+export async function inPersonalNotes<T>(
+  locale: string,
+  fn: (notes: PersonalNotesService, session: WorkspaceSession) => Promise<T>,
+): Promise<T> {
+  return inPersonalSpace(locale, ({ notes }, session) => fn(notes, session));
 }

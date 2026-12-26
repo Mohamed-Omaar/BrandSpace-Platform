@@ -206,6 +206,11 @@ it when a brand is resolved AND the member holds `brand.read`; the Settings sect
 it under the same permission. A row a member cannot follow is not shown — and the route authorizes
 independently regardless, answering 404 exactly as a route that does not exist would (D-197).
 
+**MY SPACE JOINS THE RAIL (D-628).** Between Home and Copilot, for every member whatever their role: a
+private page with the person's own day, checklist and notes in this workspace. Nobody else, the
+workspace's owner and BrandSpace staff included, can read what is written there. The workspace's
+planned posts appear on its timeline read only, for a member who may read content, within their brands.
+
 ### 5.0.1 One sidebar, two selectors
 
 The customer does **not** get a duplicated sidebar per brand, and no page invents its own brand

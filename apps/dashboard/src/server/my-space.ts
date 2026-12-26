@@ -1,0 +1,137 @@
+import 'server-only';
+import { formatLocalTime, instantForIntent } from '@brandspace/content';
+import type { PersonalItemView, PersonalNoteView } from '@brandspace/collaboration';
+import type {
+  SpaceItem,
+  SpaceMonth,
+  SpaceNote,
+  SpacePost,
+  SpacePostState,
+} from '../app/[locale]/my-space/types';
+import { shiftDay } from '../app/[locale]/my-space/days';
+import { holdsPermission } from './customer-context';
+import { inContentStudio } from './content-context';
+import { inPersonalSpace } from './personal-notes-context';
+
+/**
+ * MY SPACE (D-628) — ONE MONTH OF THE DAY TIMELINE, and the open tasks.
+ *
+ * Two reads, kept apart on purpose. The person's own things come through
+ * `inPersonalSpace` (workspace AND user, both from the session). The
+ * workspace's posts come through the content services every other screen uses,
+ * and only for a member who holds `content.read`, inside their brand scope;
+ * they are read only here.
+ *
+ * TIMES LEAVE THE SERVER AS INSTANTS. Only the browser knows the person's zone,
+ * so it decides which day and hour each one falls on; the window is a day wider
+ * at each end so nothing is missing for any zone.
+ */
+
+const SLOT_STATE: Readonly<Record<string, SpacePostState>> = {
+  PLANNED: 'planned',
+  SCHEDULED: 'scheduled',
+  PUBLISHING: 'scheduled',
+  PUBLISHED: 'published',
+  PARTIALLY_PUBLISHED: 'published',
+  FAILED: 'failed',
+};
+
+export function itemOf(view: PersonalItemView): SpaceItem {
+  return {
+    id: view.id,
+    kind: view.kind,
+    title: view.title,
+    date: view.date,
+    startMinute: view.startMinute,
+    durationMinutes: view.durationMinutes,
+    important: view.important,
+    doneAt: view.doneAt?.toISOString() ?? null,
+    createdAt: view.createdAt.toISOString(),
+  };
+}
+
+/** A note for the list: its first words only, never the whole text. */
+export function noteOf(view: PersonalNoteView): SpaceNote {
+  const lines = view.body.split('\n');
+  return {
+    id: view.id,
+    title: view.title || (lines[0] ?? '').slice(0, 80),
+    excerpt: (view.title ? view.body : lines.slice(1).join(' ')).slice(0, 160),
+    pinned: view.pinnedAt !== null,
+    reminder: view.reminder
+      ? {
+          at: view.reminder.remindAt.toISOString(),
+          timeZone: view.reminder.timeZone,
+          state: view.reminder.state,
+        }
+      : null,
+  };
+}
+
+/** `month` is `YYYY-MM`; anything else is refused by the caller. */
+export async function mySpaceMonth(locale: string, month: string): Promise<SpaceMonth> {
+  const first = `${month}-01`;
+  // The calendar page's own padding: a week before the month, two after its start of the next.
+  const from = shiftDay(first, -7);
+  const to = shiftDay(first, 38);
+  const start = new Date(`${shiftDay(from, -1)}T00:00:00.000Z`);
+  const end = new Date(`${shiftDay(to, 2)}T00:00:00.000Z`);
+
+  const { own, session } = await inPersonalSpace(locale, async ({ notes, space }, session) => ({
+    session,
+    own: {
+      items: (await space.items({ from, to })).map(itemOf),
+      reminders: (await notes.remindersBetween(start, end)).map((entry) => ({
+        noteId: entry.noteId,
+        title: entry.title,
+        at: entry.remindAt.toISOString(),
+        timeZone: entry.timeZone,
+        state: entry.state,
+      })),
+    },
+  }));
+
+  const { workspace } = session;
+  if (!holdsPermission(workspace, 'content.read')) return { month, ...own, posts: [] };
+
+  const posts = await inContentStudio(workspace.workspaceId, async (services) => {
+    const calendar = await services.calendar();
+    const { brandScope } = workspace;
+    const slots = (await calendar.listSlots({ start, end, brandScope })).map(
+      ({ slot, item }): SpacePost => ({
+        key: `slot-${slot.id}`,
+        title: item.title,
+        at: slot.scheduledAtUtc.toISOString(),
+        // Read from the instant, as the Calendar draws it.
+        workspaceTime: formatLocalTime(slot.scheduledAtUtc, calendar.timezone),
+        state: SLOT_STATE[slot.status] ?? 'planned',
+        href: `/${locale}/content/compose?item=${item.id}`,
+      }),
+    );
+    const proposed = await calendar.listProposed({
+      from: `${shiftDay(from, -1)}T00:00`,
+      to: `${shiftDay(to, 1)}T23:59`,
+      brandScope,
+    });
+    return [
+      ...slots,
+      ...proposed.flatMap((item): SpacePost[] => {
+        const local = item.proposedLocalTime;
+        const at = local ? instantForIntent(local, calendar.timezone) : null;
+        return local && at
+          ? [
+              {
+                key: `proposed-${item.id}`,
+                title: item.title,
+                at: at.toISOString(),
+                workspaceTime: local,
+                state: 'proposed',
+                href: `/${locale}/content/compose?item=${item.id}`,
+              },
+            ]
+          : [];
+      }),
+    ];
+  });
+  return { month, ...own, posts };
+}

@@ -83,6 +83,8 @@ describe('P6-04 · every navigation entry is placed exactly once', () => {
     // PR B (D-594): the one assistant's page, "Copilot", right under Home.
     expect(navHrefs()).toEqual([
       '/overview',
+      // D-628: every member's own page, between Home and Copilot.
+      '/my-space',
       '/copilot',
       '/brand-brain',
       '/strategy',
@@ -98,7 +100,7 @@ describe('P6-04 · every navigation entry is placed exactly once', () => {
       '/members',
       '/settings',
     ]);
-    expect(groupedHrefs()).toHaveLength(15);
+    expect(groupedHrefs()).toHaveLength(16);
   });
 });
 

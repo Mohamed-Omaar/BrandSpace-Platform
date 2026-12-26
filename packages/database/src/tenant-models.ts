@@ -133,6 +133,9 @@ export const STRICT_TENANT_MODELS = [
   // personal: the policy also compares the signed-in person.
   'PersonalNote',
   'PersonalNoteReminder',
+  // My Space (D-628) — tasks, events and page layout, one person each.
+  'PersonalItem',
+  'PersonalSpaceLayout',
   'CopilotActionPlan',
   'CopilotToolCall',
   'AutomationRule',
@@ -319,7 +322,12 @@ export type PlatformOwnedModel = (typeof PLATFORM_OWNED_MODELS)[number];
  * personal_owner rather than tenant_isolation. They stay in the strict list
  * above for every other check.
  */
-export const PERSONAL_OWNER_MODELS = ['PersonalNote', 'PersonalNoteReminder'] as const;
+export const PERSONAL_OWNER_MODELS = [
+  'PersonalNote',
+  'PersonalNoteReminder',
+  'PersonalItem',
+  'PersonalSpaceLayout',
+] as const;
 
 /** Every model that must carry an RLS policy. */
 export const MODELS_REQUIRING_RLS = [
@@ -407,6 +415,8 @@ export const MODEL_TABLE_NAMES: Record<string, string> = {
   CreativeGenerationJob: 'creative_generation_job',
   PersonalNote: 'personal_note',
   PersonalNoteReminder: 'personal_note_reminder',
+  PersonalItem: 'personal_item',
+  PersonalSpaceLayout: 'personal_space_layout',
   CopilotActionPlan: 'copilot_action_plan',
   CopilotToolCall: 'copilot_tool_call',
   AutomationRule: 'automation_rule',

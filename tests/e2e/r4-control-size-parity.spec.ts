@@ -281,6 +281,7 @@ test.describe('round 4 · shared controls match the prototype, measured', () => 
     expect(sourceSizes['--bsp-fs-12'], 'the 12px type token at its source value').toBe('12px');
     const routes = [
       '/overview',
+      '/my-space',
       '/brand-brain',
       '/brand-brain?tab=look',
       '/strategy',

@@ -46,6 +46,15 @@ export interface PersonalNoteView {
   readonly reminder: PersonalNoteReminderView | null;
 }
 
+/** One reminder on My Space's day (D-628), named by its note. */
+export interface PersonalReminderEntry {
+  readonly noteId: string;
+  readonly title: string;
+  readonly remindAt: Date;
+  readonly timeZone: string;
+  readonly state: ReminderState;
+}
+
 export interface PersonalNotesOptions {
   /** From `withWorkspacePerson(workspaceId, ownerUserId, …)`. */
   readonly db: TenantScopedClient;
@@ -302,6 +311,26 @@ export class PersonalNotesService {
     return new Map(
       rows.map((r) => [r.id, r.title || (r.body.split('\n')[0] ?? '').slice(0, 80)] as const),
     );
+  }
+
+  /**
+   * My Space (D-628) — the reminders due from `start` until `end`, for the
+   * day's timeline. A range, because `list()` stops at `PERSONAL_NOTE_LIST_MAX`
+   * notes and a reminder on an older note must not vanish from its day.
+   */
+  async remindersBetween(start: Date, end: Date): Promise<PersonalReminderEntry[]> {
+    const rows = await this.#db.personalNoteReminder.findMany({
+      where: { ...this.#mine, remindAt: { gte: start, lt: end } },
+      orderBy: [{ remindAt: 'asc' }, { id: 'asc' }],
+      take: 1000,
+      select: { noteId: true, remindAt: true, timeZone: true, state: true },
+    });
+    const titles = await this.titles(rows.map((row) => row.noteId));
+    return rows.map((row) => ({
+      ...row,
+      title: titles.get(row.noteId) ?? '',
+      state: row.state as ReminderState,
+    }));
   }
 
   /** Everything the person wrote here, for their own data export (PR D, condition 2). */

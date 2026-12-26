@@ -196,7 +196,7 @@ describe('D-566 · the AI apps migration', () => {
   });
 
   it('comes directly after connectors B; only its D-112 fix (D-568) and the D-573 ceiling follow', () => {
-    expect(EXPECTED_MIGRATIONS.slice(-18)).toEqual([
+    expect(EXPECTED_MIGRATIONS.slice(-19)).toEqual([
       '20261022092000_publish_job_handle_lookup_index',
       NAME,
       '20261023091000_ai_app_token_replaced_scoped',
@@ -226,6 +226,8 @@ describe('D-566 · the AI apps migration', () => {
       '20261205120000_secret_version_no_delete',
       // 4b (D-627): the brand colour balance and the job's target and measurement.
       '20261205130000_colour_balance',
+      // My Space (D-628): a person's own items and layout.
+      '20261225090000_my_space',
     ]);
   });
 });

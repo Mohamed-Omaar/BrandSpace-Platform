@@ -424,9 +424,17 @@ async function journey(page: Page, locale: 'en' | 'ar', seeded: Seeded): Promise
   await noSeriousViolations(page);
 }
 
+/*
+ * One long journey: seven page loads, two accessibility scans, two rules written
+ * and two requests decided. It takes about 27 s on a usual CI machine and ran
+ * past the suite's 45 s on slow ones. Every check keeps its own 10 s limit.
+ */
+const JOURNEY_TIMEOUT_MS = 90_000;
+
 test.describe('Phase 2B-3 PR 5 · the retry and the pause ask first', () => {
   test('approve a pause, skip a retry, author both — English (LTR)', async ({ page, isMobile }) => {
     test.skip(isMobile === true, 'one run creates its own workspace; the desktop run covers it');
+    test.setTimeout(JOURNEY_TIMEOUT_MS);
     const seeded = await seed('pr5-en');
     await enter(page, seeded.ws.slug);
     await journey(page, 'en', seeded);
@@ -434,6 +442,7 @@ test.describe('Phase 2B-3 PR 5 · the retry and the pause ask first', () => {
 
   test('approve a pause, skip a retry, author both — Arabic (RTL)', async ({ page, isMobile }) => {
     test.skip(isMobile === true, 'one run creates its own workspace; the desktop run covers it');
+    test.setTimeout(JOURNEY_TIMEOUT_MS);
     const seeded = await seed('pr5-ar');
     await enter(page, seeded.ws.slug, 'ar');
     await journey(page, 'ar', seeded);

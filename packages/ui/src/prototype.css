@@ -6397,6 +6397,20 @@ span.bsp-cal-hol {
   outline-offset: 2px;
 }
 /*
+ * The box the six nodes' first places are measured from (`cqmin`). Its own
+ * layer over the stage, because the browser reads a stretched flex item's
+ * height as 0 there. It takes no pointer: the canvas and the centre are under it.
+ */
+.bsp-bb-nodes {
+  position: absolute;
+  inset: 0;
+  container-type: size;
+  pointer-events: none;
+}
+.bsp-bb-nodes > .bsp-bb-node {
+  pointer-events: auto;
+}
+/*
  * THE SIX NODES, drawn as the prototype's canvas draws them: a 7px dot with a
  * 3px white ring (audience purple, offers yellow, the rest ink), a green 4px
  * dot at (+7, −7) when the area is complete, the name in 800 12px with its
@@ -6417,6 +6431,48 @@ span.bsp-cal-hol {
   font: inherit;
   cursor: pointer;
   transform: translate(-50%, -50%);
+}
+/*
+ * Where each node sits before the page's code arrives, so the six are never
+ * painted on top of each other in the corner (B2). The orb's own formula at
+ * t = 0 (`ANG`, `R × 1.12` by `R × 0.86`, `brand-orb.tsx`), as `cqmin`; its
+ * script writes the exact pixels from the first frame.
+ */
+.bsp-bb-node[data-slot='identity'] {
+  left: calc(50% - 39.45cqmin);
+  top: calc(50% - 13.11cqmin);
+  transform: translate(-50%, -50%) scale(0.89);
+  opacity: 0.8;
+}
+.bsp-bb-node[data-slot='audience'] {
+  left: calc(50% + 27.94cqmin);
+  top: calc(50% - 25.08cqmin);
+  transform: translate(-50%, -50%) scale(0.85);
+  opacity: 0.75;
+}
+.bsp-bb-node[data-slot='offers'] {
+  left: calc(50% + 41.06cqmin);
+  top: calc(50% + 9.75cqmin);
+  transform: translate(-50%, -50%) scale(0.96);
+  opacity: 0.9;
+}
+.bsp-bb-node[data-slot='voice'] {
+  left: calc(50% - 40.91cqmin);
+  top: calc(50% + 10.12cqmin);
+  transform: translate(-50%, -50%) scale(0.96);
+  opacity: 0.9;
+}
+.bsp-bb-node[data-slot='learnings'] {
+  left: calc(50% - 2.11cqmin);
+  top: calc(50% + 32.96cqmin);
+  transform: translate(-50%, -50%) scale(1.04);
+  opacity: 1;
+}
+.bsp-bb-node[data-slot='strategy'] {
+  left: calc(50% - 0.53cqmin);
+  top: calc(50% - 33cqmin);
+  transform: translate(-50%, -50%) scale(0.82);
+  opacity: 0.72;
 }
 .bsp-bb-node > i {
   position: absolute;

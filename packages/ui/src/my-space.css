@@ -1,0 +1,665 @@
+/*
+ * MY SPACE (D-628) — a design-system extension (CLAUDE.md §4.2; the contract
+ * §6.3.91). The prototype draws no such page. Cards, buttons, segments, menus,
+ * fields, dialogs and toasts are the platform's own classes; what is here is
+ * the two arrangements that did not exist: a grid of widgets a person can move,
+ * and one day drawn across.
+ *
+ * NO LITERAL VALUES outside the custom properties below, and none of a place or
+ * a size worked out from data: `useMeasuredStyle` hands those over as `--ms-*`.
+ * Everything is laid out from the inline-start edge, so Arabic is the mirror.
+ */
+.bsp-ms-grid,
+.bsp-ms-bar,
+.bsp-ms-form {
+  --ms-line: 1px solid var(--bs-border);
+  --ms-dash: 2px dashed var(--bs-brand-purple);
+  --ms-gap: 14px;
+  --ms-row: 40px;
+  --ms-ring: 2px solid var(--bs-focus-ring);
+  --ms-radius: calc(var(--bsp-px-12) * var(--bs-radius-scale));
+  --ms-radius-sm: calc(var(--bsp-px-8) * var(--bs-radius-scale));
+  /* The timeline: the head with the hours, one row, and the now line. */
+  --ms-head: 34px;
+  --ms-lane: 46px;
+  --ms-now-w: 2px;
+  /* Which way "forward" is, for a movement along the line. */
+  --ms-dir: 1;
+}
+[dir='rtl'] .bsp-ms-grid {
+  --ms-dir: -1;
+}
+
+.bsp-ms-sr {
+  --ms-dot: 1px;
+  position: absolute;
+  inline-size: var(--ms-dot);
+  block-size: var(--ms-dot);
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.bsp-ms-hint {
+  margin: 0;
+  font-size: var(--bsp-fs-12);
+  color: var(--bs-text-muted);
+}
+.bsp-ms-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bsp-px-8);
+  align-items: center;
+}
+.bsp-ms-bar > .bsp-ms-hint {
+  flex-grow: 1;
+}
+
+/* THE GRID. Until it is measured, the default arrangement in plain CSS. */
+.bsp-ms-grid {
+  position: relative;
+  display: grid;
+  grid-template-columns: 5fr 7fr;
+  gap: var(--ms-gap);
+}
+.bsp-ms-grid > [data-widget] {
+  block-size: calc(9 * var(--ms-row) + 8 * var(--ms-gap));
+}
+.bsp-ms-grid > [data-widget='day'] {
+  grid-column: 1 / -1;
+  block-size: calc(8 * var(--ms-row) + 7 * var(--ms-gap));
+}
+@media (max-width: 767.98px) {
+  .bsp-ms-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.bsp-ms-grid[data-placed] {
+  display: block;
+  block-size: var(--ms-grid-h);
+}
+.bsp-ms-grid[data-placed] > [data-widget],
+.bsp-ms-ghost {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  inline-size: var(--ms-w);
+  block-size: var(--ms-h);
+  translate: calc(var(--ms-x) * var(--ms-dir)) var(--ms-y);
+  transition: translate var(--bs-dur-320) var(--bs-ease-out);
+}
+.bsp-ms-ghost {
+  border: var(--ms-dash);
+  border-radius: calc(var(--bsp-px-22) * var(--bs-radius-scale));
+  background: var(--bs-surface-lavender);
+  box-sizing: border-box;
+}
+
+/* A WIDGET. */
+.bsp-ms-w {
+  display: flex;
+  flex-direction: column;
+  min-inline-size: 0;
+  box-sizing: border-box;
+}
+.bsp-ms-grid[data-placed] > [data-widget][data-live] {
+  z-index: var(--bs-z-3);
+  transition: none;
+  box-shadow: var(--bs-shadow-overlay);
+}
+.bsp-ms-grid > [data-live='move'] {
+  rotate: 0.6deg;
+}
+/* An open menu or day picker stands over the widgets after it. */
+.bsp-ms-grid > [data-widget]:has([aria-expanded='true'], [role='menu'], [role='dialog']) {
+  z-index: var(--bs-z-2);
+}
+.bsp-ms-w-head {
+  display: flex;
+  align-items: center;
+  gap: var(--bsp-px-4);
+  padding: var(--bsp-px-10) var(--bsp-px-12) var(--bsp-px-6);
+}
+@media (hover: hover) {
+  .bsp-ms-grid[data-placed] .bsp-ms-w-head {
+    cursor: grab;
+  }
+}
+.bsp-ms-w-title {
+  flex-grow: 1;
+  min-inline-size: 0;
+  margin: 0;
+  font-size: var(--bsp-fs-15);
+  font-weight: 800;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bsp-ms-w-body {
+  flex-grow: 1;
+  min-block-size: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 0 var(--bsp-px-16) var(--bsp-px-16);
+}
+.bsp-ms-ib,
+.bsp-ms-grip {
+  flex: none;
+  display: grid;
+  place-items: center;
+  inline-size: var(--bsp-px-36);
+  block-size: var(--bsp-px-36);
+  padding: 0;
+  border: 0;
+  border-radius: var(--ms-radius-sm);
+  background: transparent;
+  color: var(--bs-text-secondary);
+  cursor: pointer;
+  transition: background-color var(--bs-dur-150) var(--bs-ease-css);
+}
+.bsp-ms-ib:hover,
+.bsp-ms-grip:hover {
+  background: var(--bs-surface-soft);
+  color: var(--bs-text-primary);
+}
+/* The grip is a handle and nothing else: a finger on it drags, never scrolls. */
+.bsp-ms-grip {
+  cursor: grab;
+  touch-action: none;
+}
+.bsp-ms-corner {
+  position: absolute;
+  inset-block-end: 0;
+  inset-inline-end: 0;
+  inline-size: var(--bsp-px-28);
+  block-size: var(--bsp-px-28);
+  cursor: nwse-resize;
+  touch-action: none;
+}
+[dir='rtl'] .bsp-ms-corner {
+  cursor: nesw-resize;
+}
+.bsp-ms-corner::after {
+  content: '';
+  position: absolute;
+  inset-block-end: var(--bsp-px-8);
+  inset-inline-end: var(--bsp-px-8);
+  inline-size: var(--bsp-px-8);
+  block-size: var(--bsp-px-8);
+  --ms-corner: 2px solid var(--bs-border-strong);
+  border-block-end: var(--ms-corner);
+  border-inline-end: var(--ms-corner);
+  border-end-end-radius: var(--bsp-px-4);
+}
+.bsp-ms-mi {
+  inline-size: 100%;
+  border: 0;
+  font-size: var(--bsp-fs-13);
+  text-align: start;
+  color: var(--bs-text-primary);
+  cursor: pointer;
+}
+.bs-dropdown-menu .bsp-ms-mi[role='menuitem'] {
+  min-block-size: var(--bsp-px-28);
+  padding: var(--bsp-px-4) var(--bsp-px-14);
+}
+.bsp-ms-mi[role='menuitemcheckbox'] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--bsp-px-12);
+  padding: var(--bsp-px-10) var(--bsp-px-14);
+  border-radius: var(--ms-radius);
+  background: transparent;
+}
+.bsp-ms-mi[role='menuitemcheckbox']:hover,
+.bsp-ms-mi[role='menuitemcheckbox']:focus-visible {
+  background: var(--bs-surface-lavender);
+}
+.bsp-ms-mi[role='menuitemcheckbox']::after {
+  content: '✓';
+  color: var(--bs-brand-purple);
+  font-weight: 800;
+  visibility: hidden;
+}
+.bsp-ms-mi[aria-checked='true']::after {
+  visibility: visible;
+}
+
+/* THE DAY. */
+.bsp-ms-day {
+  position: relative;
+  flex-grow: 1;
+  min-block-size: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--bsp-px-8);
+}
+.bsp-ms-any {
+  display: flex;
+  align-items: center;
+  gap: var(--bsp-px-6);
+  overflow-x: auto;
+}
+.bsp-ms-any-l {
+  flex: none;
+  font-size: var(--bsp-fs-12);
+  color: var(--bs-text-muted);
+}
+.bsp-ms-any-i {
+  flex: none;
+  max-inline-size: var(--bsp-px-220);
+  min-block-size: var(--bsp-px-28);
+  padding: var(--bsp-px-4) var(--bsp-px-10);
+  border: 0;
+  border-radius: var(--bsp-px-99);
+  font-size: var(--bsp-fs-12-5);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.bsp-ms-scroll {
+  flex-grow: 1;
+  min-block-size: 0;
+  overflow: auto;
+  overscroll-behavior-x: contain;
+  border-radius: var(--ms-radius);
+  border: var(--ms-line);
+}
+.bsp-ms-scroll:focus-visible {
+  outline: var(--ms-ring);
+}
+.bsp-ms-canvas {
+  position: relative;
+  inline-size: var(--ms-canvas-w);
+  block-size: var(--ms-canvas-h);
+  min-block-size: 100%;
+  cursor: copy;
+}
+.bsp-ms-hour {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: var(--ms-x);
+  border-inline-start: var(--ms-line);
+  pointer-events: none;
+}
+/* The head of hours stays in view when the rows scroll. */
+.bsp-ms-hour-t {
+  position: sticky;
+  inset-block-start: 0;
+  display: block;
+  padding: var(--bsp-px-8) var(--bsp-px-6);
+  font-size: var(--bsp-fs-11);
+  color: var(--bs-text-muted);
+}
+.bsp-ms-hour[data-quiet] > .bsp-ms-hour-t {
+  visibility: hidden;
+}
+.bsp-ms-now {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: var(--ms-now);
+  inline-size: var(--ms-now-w);
+  background: var(--bs-brand-purple);
+  pointer-events: none;
+}
+.bsp-ms-now-t {
+  position: absolute;
+  z-index: var(--bs-z-1);
+  inset-block-start: var(--bsp-px-4);
+  inset-inline-start: var(--ms-now);
+  padding: var(--bsp-px-3) var(--bsp-px-8);
+  border-start-end-radius: var(--bsp-px-99);
+  border-end-end-radius: var(--bsp-px-99);
+  background: var(--bs-brand-purple);
+  color: var(--bs-brand-purple-ink);
+  font-size: var(--bsp-fs-11);
+  font-weight: 700;
+  pointer-events: none;
+}
+.bsp-ms-evs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.bsp-ms-ev {
+  --ms-tint: var(--bs-surface-lavender);
+  --ms-ink: var(--bs-brand-purple);
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  inline-size: var(--ms-w);
+  block-size: var(--ms-lane);
+  translate: calc(var(--ms-x) * var(--ms-dir)) var(--ms-y);
+  display: flex;
+  align-items: center;
+  gap: var(--bsp-px-4);
+  padding-inline-start: var(--bsp-px-10);
+  border-radius: var(--ms-radius);
+  background: var(--ms-tint);
+  box-sizing: border-box;
+  overflow: hidden;
+  cursor: pointer;
+  transition: translate var(--bs-dur-320) var(--bs-ease-out);
+  animation: bsp-ms-in var(--bs-dur-320) var(--bs-ease-out) backwards;
+}
+@keyframes bsp-ms-in {
+  from {
+    opacity: 0;
+    scale: 0.94;
+  }
+}
+.bsp-ms-ev[data-move] {
+  cursor: grab;
+}
+.bsp-ms-ev[data-live] {
+  z-index: var(--bs-z-2);
+  transition: none;
+  cursor: grabbing;
+  box-shadow: var(--bs-shadow-overlay);
+}
+/* How long it lasts, along its foot. */
+.bsp-ms-ev-bar {
+  position: absolute;
+  inset-block-end: 0;
+  inset-inline-start: 0;
+  inline-size: var(--ms-bar);
+  max-inline-size: 100%;
+  block-size: var(--bsp-px-4);
+  background: var(--ms-ink);
+}
+.bsp-ms-ev[data-kind='event'],
+.bsp-ms-any-i[data-kind='event'] {
+  --ms-tint: var(--bs-brand-purple-tint);
+}
+.bsp-ms-ev[data-kind='task'],
+.bsp-ms-any-i[data-kind='task'] {
+  --ms-tint: var(--bs-brand-yellow-tint);
+  --ms-ink: var(--bs-brand-yellow);
+}
+.bsp-ms-any-i {
+  background: var(--ms-tint);
+  color: var(--bs-text-primary);
+}
+.bsp-ms-ev[data-kind='reminder'] {
+  --ms-tint: var(--bs-info-tint);
+  --ms-ink: var(--bs-info);
+}
+/* The workspace's posts: plain, outlined, and never dragged. */
+.bsp-ms-ev[data-kind='post'] {
+  --ms-tint: var(--bs-surface);
+  --ms-ink: var(--bs-text-muted);
+  border: var(--ms-line);
+}
+.bsp-ms-ev[data-state='proposed'],
+.bsp-ms-ev[data-state='planned'] {
+  border-style: dashed;
+}
+.bsp-ms-ev[data-state='published'] {
+  --ms-ink: var(--bs-success);
+}
+.bsp-ms-ev[data-state='failed'] {
+  --ms-ink: var(--bs-danger);
+}
+.bsp-ms-ev-go {
+  flex-grow: 1;
+  min-inline-size: 0;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--bsp-px-2);
+  padding: 0 0 var(--bsp-px-3);
+  padding-inline-end: var(--bsp-px-8);
+  border: 0;
+  background: transparent;
+  color: var(--bs-text-primary);
+  text-align: start;
+  text-decoration: none;
+  cursor: inherit;
+}
+.bsp-ms-ev-t {
+  font-size: var(--bsp-fs-13);
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bsp-ms-ev-s {
+  display: flex;
+  gap: var(--bsp-px-6);
+  font-size: var(--bsp-fs-11);
+  color: var(--bs-text-secondary);
+  white-space: nowrap;
+}
+:is(.bsp-ms-ev, .bsp-ms-any-i, .bsp-ms-row)[data-done] :is(.bsp-ms-ev-t, .bsp-ms-row-t),
+.bsp-ms-any-i[data-done] {
+  text-decoration: line-through;
+  color: var(--bs-text-secondary);
+}
+.bsp-ms-none {
+  position: absolute;
+  inset-inline: var(--bsp-px-16);
+  inset-block-start: 50%;
+  margin: 0;
+  text-align: center;
+  font-size: var(--bsp-fs-13);
+  color: var(--bs-text-muted);
+  pointer-events: none;
+}
+
+/* THE DAY PICKER: a `.bsp-menu` surface with a month in it. */
+.bsp-ms-pick {
+  position: relative;
+}
+.bsp-ms-month {
+  position: absolute;
+  inset-block-start: 100%;
+  inset-inline-end: 0;
+  z-index: var(--bs-z-10);
+  inline-size: var(--bsp-px-280);
+  padding: var(--bsp-px-10);
+  cursor: default;
+}
+@media (max-width: 767.98px) {
+  .bsp-ms-pick {
+    position: static;
+  }
+  .bsp-ms-month {
+    inset-block-start: var(--bsp-px-50);
+    inset-inline: var(--bsp-px-10);
+    inline-size: auto;
+  }
+}
+.bsp-ms-month-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: var(--bsp-fs-13-5);
+}
+.bsp-ms-month-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: var(--bsp-px-2);
+  text-align: center;
+}
+.bsp-ms-wd {
+  font-size: var(--bsp-fs-10);
+  color: var(--bs-text-muted);
+}
+.bsp-ms-date {
+  position: relative;
+  min-block-size: var(--bsp-px-36);
+  padding: 0;
+  border: 0;
+  border-radius: var(--ms-radius-sm);
+  background: transparent;
+  color: var(--bs-text-primary);
+  font-size: var(--bsp-fs-13);
+  cursor: pointer;
+}
+.bsp-ms-date:hover {
+  background: var(--bs-surface-soft);
+}
+.bsp-ms-date[aria-current='date'] {
+  font-weight: 800;
+  color: var(--bs-brand-purple);
+}
+.bsp-ms-date[data-busy]::after {
+  content: '';
+  position: absolute;
+  inset-block-end: var(--bsp-px-4);
+  inset-inline-start: calc(50% - var(--bsp-px-2));
+  inline-size: var(--bsp-px-4);
+  block-size: var(--bsp-px-4);
+  border-radius: 50%;
+  background: currentColor;
+}
+.bsp-ms-date[aria-pressed='true'] {
+  background: var(--bs-brand-purple);
+  color: var(--bs-brand-purple-ink);
+}
+
+/* THE CHECKLIST AND THE NOTES. */
+.bsp-ms-list {
+  flex-grow: 1;
+  min-block-size: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--bsp-px-10);
+}
+.bsp-ms-tabs {
+  align-self: flex-start;
+}
+.bsp-ms-seg {
+  min-block-size: var(--bsp-px-28);
+}
+.bsp-ms-n {
+  font-variant-numeric: tabular-nums;
+}
+.bsp-ms-rows {
+  flex-grow: 1;
+  min-block-size: 0;
+  overflow-y: auto;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.bsp-ms-row {
+  display: flex;
+  align-items: center;
+  gap: var(--bsp-px-8);
+  border-block-end: var(--ms-line);
+  animation: bsp-ms-in var(--bs-dur-220) var(--bs-ease-out) backwards;
+}
+.bsp-ms-row:last-child {
+  border-block-end: 0;
+}
+.bsp-ms-tick {
+  flex: none;
+  inline-size: var(--bsp-px-28);
+  block-size: var(--bsp-px-28);
+  margin: 0;
+  scale: 0.72;
+  accent-color: var(--bs-brand-purple);
+  cursor: pointer;
+}
+.bsp-ms-row-go {
+  flex-grow: 1;
+  min-inline-size: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--bsp-px-2);
+  padding: var(--bsp-px-9) 0;
+  border: 0;
+  background: transparent;
+  color: var(--bs-text-primary);
+  text-align: start;
+  cursor: pointer;
+}
+.bsp-ms-row-t {
+  font-size: var(--bsp-fs-13-5);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.bsp-ms-row-x {
+  font-size: var(--bsp-fs-12);
+  color: var(--bs-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bsp-ms-row-s {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bsp-px-8);
+  font-size: var(--bsp-fs-12);
+  color: var(--bs-text-secondary);
+}
+.bsp-ms-row-s > [data-late] {
+  color: var(--bs-danger);
+}
+.bsp-ms-bell {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--bsp-px-4);
+}
+.bsp-ms-star[aria-pressed='true'] {
+  color: var(--bs-brand-purple);
+}
+.bsp-btn.bsp-ms-add {
+  align-self: flex-start;
+}
+.bsp-ms-empty {
+  margin: 0;
+  flex-grow: 1;
+  font-size: var(--bsp-fs-13);
+  color: var(--bs-text-muted);
+}
+
+/* THE FORMS IN THE DIALOGS. */
+.bsp-ms-form {
+  display: grid;
+  gap: var(--bsp-px-8);
+}
+.bsp-ms-form > .bsp-seg {
+  justify-self: start;
+}
+.bsp-ms-form textarea.bs-control.bsp-ms-text {
+  font-family: inherit;
+  min-block-size: var(--bsp-px-120);
+  resize: vertical;
+}
+.bsp-ms-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--bsp-px-10);
+}
+.bsp-ms-field {
+  flex: 1 1 var(--bsp-px-140);
+  display: grid;
+  gap: var(--bsp-px-6);
+  min-inline-size: 0;
+}
+.bsp-ms-field > .bs-control {
+  block-size: var(--bsp-px-44);
+  min-inline-size: 0;
+  font-family: inherit;
+}
+.bsp-ms-line > .bs-control {
+  flex: 1 1 var(--bsp-px-200);
+  min-inline-size: 0;
+}
+.bsp-ms-check {
+  display: flex;
+  align-items: center;
+  gap: var(--bsp-px-6);
+  font-size: var(--bsp-fs-14);
+}
+.bsp-ms-remind {
+  margin-block-start: var(--bsp-px-14);
+  padding-block-start: var(--bsp-px-14);
+  border-block-start: var(--ms-line);
+}

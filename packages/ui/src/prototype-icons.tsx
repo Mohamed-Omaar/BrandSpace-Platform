@@ -13,6 +13,7 @@ import type { ReactNode } from 'react';
 
 type Glyph =
   | 'home'
+  | 'mySpace'
   | 'brain'
   | 'strategy'
   | 'campaigns'
@@ -39,6 +40,15 @@ const PATHS: Record<Glyph, ReactNode> = {
     <>
       <path d="M3 10.5 12 3l9 7.5" />
       <path d="M5.5 9.5V20a1 1 0 0 0 1 1H10v-6h4v6h3.5a1 1 0 0 0 1-1V9.5" />
+    </>
+  ),
+  // D-628 — the prototype has no My Space: a person inside a page, drawn in the
+  // rail's own stroke and proportions.
+  mySpace: (
+    <>
+      <rect x="3.5" y="3.5" width="17" height="17" rx="3" />
+      <circle cx="12" cy="9.75" r="2.5" />
+      <path d="M7.25 17c.7-2.3 2.6-3.4 4.75-3.4s4.05 1.1 4.75 3.4" />
     </>
   ),
   brain: <path d="M12 3.5 13.6 9l5.4 1.6-5.4 1.6L12 17.5l-1.6-5.3L5 10.6 10.4 9z" />,

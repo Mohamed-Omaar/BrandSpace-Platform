@@ -2290,3 +2290,17 @@ the credits charged, `attachedAt` and a `failureReason` key.
   set (the cache-buster). The CHECKs fix the key shapes (`avatars/<user>/<uuid>.<png|jpeg|webp>`,
   `workspaces/<id>/logo/<uuid>.<…>`) and that key and time are set together.
 - Removing a person's `user` row removes their notes and reminders in every workspace.
+
+## 25. My Space: a person's own tasks, events and layout (D-628)
+
+- **`personal_item`** — a task or an event: `kind` (`TASK` | `EVENT`), `title` (≤ 200, at least one
+  character that is not white space: a title of only spaces, tabs or line breaks is refused),
+  `localDate`, `startMinute` (0–1439), `durationMinutes`, `important`, `doneAt`. The date and minute
+  are the person's own calendar day and clock, with no time zone. CHECKs: a time needs a date; an
+  event needs a date and is neither important nor done; only a timed event has a length.
+- **`personal_space_layout`** — at most one per person per workspace: `layout` (JSON), which widgets
+  are hidden and where the others stand at each of three widths. Validated by `parseSpaceLayout`; it
+  holds no text.
+- Both: `workspaceId` and `ownerUserId`, foreign keys ON DELETE CASCADE; **RLS forced, matching
+  `app.workspace_id` AND `app.user_id`** (`withWorkspacePerson`); the platform role holds **no
+  privilege**; no audit event is written. Migration `20261225090000_my_space`.

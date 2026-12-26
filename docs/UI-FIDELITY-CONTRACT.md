@@ -1026,6 +1026,7 @@ take it on trust.
 
 | `/[locale]/settings/data` | **Data controls.** The demo has no data-controls screen — not in `app-1.js`'s navigation, not in `meta`, not in `page()`'s router. It is a settings page listing controls that already live elsewhere, and stating plainly which self-serve controls do not exist | `packages/ui`'s `SettingsSplit`, `Card`, `SectionHeader`, `StatusBadge` and ghost `buttonStyle` links — the SAME composition every other Settings section uses, so it reads as one of them. Nothing new was drawn | D-273 |
 | `/[locale]/notes` | **Notes across the product.** The demo has no notes or conversation route — its approvals, content and campaign placeholders carry no discussion, and there is no inbox of any kind to port | The IDENTICAL composition `/[locale]/notifications` uses — `Card`, `SectionHeader`, `StateMessage`, `StatusBadge`, the same list rows and the same inline-start border plus a worded badge for unread (never colour alone) — so the two inboxes are one design. Each row links back to the subject screen where the existing notes panel lives. Nothing new was drawn | D-276 |
+| `/[locale]/my-space` | **My Space.** The prototype has no personal page | The platform's own cards, segments, menus, dialogs, fields and toasts, in two new arrangements: a grid of widgets and one day drawn across (§6.3.91) | D-628 |
 
 | `/[locale]/publishing` | **Publishing — Queue, Published, Failed, Accounts.** The demo has no publishing screen; its closest route is `simpleFeaturePage`. The owner's final IA (D-277 §33) makes publishing one customer concept instead of a technical Integrations page | The `LinkTabs` strip (the existing `Tabs` visual treatment, as URL navigation), `Card`, `SectionHeader`, `StateMessage`, `StatusBadge` and `buttonStyle` actions, with the SAME list rows `/notifications` and `/notes` use. Nothing new was drawn | D-277 |
 
@@ -2809,3 +2810,27 @@ custom properties set from the brand's data at runtime, never as literals; the n
 `prototype.css` (`.bsp-cb*`) use existing tokens only. No new colour, font, shadow, layout system or
 interaction model. Tests: `tests/e2e/d627-colour-balance.spec.ts` (DOM geometry, English and Arabic,
 axe).
+
+### 6.3.91 My Space (owner, 2026-12-25, D-628)
+
+An APPROVED DESIGN-SYSTEM EXTENSION (§4.2): the prototype draws no personal page. The owner's sample
+HTML is a reference for behaviour only; none of its code, colours or fonts is used.
+
+- **Reused as they are:** the shell and its page header, `bsp-card`, `bsp-btn`, `bsp-seg` with
+  `SegmentPill`, `DropdownMenu`, `Dialog`, the toast with its action, `bs-control`, the prototype's
+  icons and type scale.
+- **New arrangements** (`packages/ui/src/my-space.css`, existing tokens only): a grid of widgets that
+  can be moved, resized and hidden (12, 6 or 1 columns); and one day drawn across, an hour every
+  84 px (70 on a phone), each item one row below the last, a purple line at the time now.
+- **Colour by kind:** an event on the purple tint, a task on the yellow tint, a reminder on the info
+  tint, a workspace post on the plain surface with an outline (dashed until it is scheduled). Every
+  post and reminder also says what it is in words.
+- **Drag** follows the Calendar (D-353): 5 px for a mouse, a 380 ms hold for a finger, Escape puts it
+  back, only a drop is saved. Each drag has another way: arrow keys on a widget's grip, its menu, and
+  the item's own time field.
+- **Arabic** mirrors all of it: the day runs from right to left. **Below 768px** the page is one
+  column. **Dark mode** comes from the tokens.
+- **New icons:** a rail glyph for the page, a grip and a star.
+
+Tests: `tests/e2e/my-space.spec.ts` (geometry, mouse, finger, keyboard, English and Arabic, axe) and
+the shared route sweeps.

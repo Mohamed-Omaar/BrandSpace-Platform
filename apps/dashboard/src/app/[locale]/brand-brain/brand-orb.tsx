@@ -53,6 +53,7 @@ export interface OrbNode {
 /* --- the prototype's constants, transcribed ------------------------------- */
 
 const S = 1.3;
+// The stylesheet's first places (`.bsp-bb-nodes`) are these angles at t = 0: change both.
 const ANG = [3.55, 5.42, 0.3, 2.83, 1.62, 4.7] as const;
 
 /*
@@ -387,28 +388,30 @@ export function BrandOrb({
           onClick={onOpenChat}
         />
       ) : null}
-      {nodes.map((node, index) => (
-        <button
-          key={node.area}
-          type="button"
-          className="bsp-bb-node"
-          data-testid={`orb-node-${node.area}`}
-          data-slot={node.slot}
-          data-done={node.done ? 'true' : undefined}
-          data-area-key={node.area}
-          ref={(element) => {
-            nodeRefs.current[index] = element;
-          }}
-          onClick={() => onSelectArea(node.area)}
-          onDragOver={allowDrop}
-          onDragLeave={(e) => e.currentTarget.classList.remove('dragging')}
-          onDrop={handleDrop(node.area)}
-        >
-          <i aria-hidden="true" />
-          <b>{node.label}</b>
-          <small>{node.detail}</small>
-        </button>
-      ))}
+      <div className="bsp-bb-nodes">
+        {nodes.map((node, index) => (
+          <button
+            key={node.area}
+            type="button"
+            className="bsp-bb-node"
+            data-testid={`orb-node-${node.area}`}
+            data-slot={node.slot}
+            data-done={node.done ? 'true' : undefined}
+            data-area-key={node.area}
+            ref={(element) => {
+              nodeRefs.current[index] = element;
+            }}
+            onClick={() => onSelectArea(node.area)}
+            onDragOver={allowDrop}
+            onDragLeave={(e) => e.currentTarget.classList.remove('dragging')}
+            onDrop={handleDrop(node.area)}
+          >
+            <i aria-hidden="true" />
+            <b>{node.label}</b>
+            <small>{node.detail}</small>
+          </button>
+        ))}
+      </div>
     </div>
   );
 }

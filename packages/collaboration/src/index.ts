@@ -40,7 +40,22 @@ export {
 } from './personal-notes';
 export type {
   PersonalNoteReminderView,
+  PersonalReminderEntry,
   PersonalNoteView,
   PersonalNotesOptions,
   ReminderState,
 } from './personal-notes';
+// My Space (D-628) — a person's own tasks, events and page layout, private to them.
+export {
+  PersonalSpaceService,
+  PERSONAL_EVENT_DEFAULT_MINUTES,
+  PERSONAL_ITEM_TITLE_MAX,
+} from './personal-space';
+export type {
+  PersonalItemInput,
+  PersonalItemKind,
+  PersonalItemView,
+  PersonalSpaceOptions,
+} from './personal-space';
+export { DEFAULT_SPACE_LAYOUT, parseSpaceLayout } from './space-layout';
+export type { SpaceBox, SpaceLayout, SpaceWidgetId, SpaceWidth } from './space-layout';

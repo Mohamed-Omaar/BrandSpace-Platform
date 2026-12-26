@@ -2,7 +2,12 @@ import { randomUUID } from 'node:crypto';
 import type { PrismaClient } from '@prisma/client';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { withWorkspace, type TenantScopedClient } from '@brandspace/database';
-import { AiGateway, MockProviderAdapter, type AiConfiguration } from '@brandspace/ai-gateway';
+import {
+  AiGateway,
+  MockProviderAdapter,
+  type AiConfiguration,
+  deterministicPng,
+} from '@brandspace/ai-gateway';
 import {
   AssetProcessingService,
   AssetUploadService,
@@ -45,6 +50,12 @@ let fixtures: IsolationFixtures;
 let mock: MockProviderAdapter;
 let gateway: AiGateway;
 const prompts: string[] = [];
+/**
+ * The next image is drawn from this seed instead of from its prompt. A brief
+ * here is random, and about one drawing in forty comes out almost all white,
+ * which rightly measures as no balance at all.
+ */
+let nextDrawing: string | null = null;
 
 const inWs = <T>(workspaceId: string, fn: (db: TenantScopedClient) => Promise<T>) =>
   withWorkspace(workspaceId, fn as never, { prisma: app }) as Promise<T>;
@@ -221,7 +232,22 @@ beforeAll(async () => {
   const generateImage = mock.generateImage.bind(mock);
   mock.generateImage = async (request, ctx) => {
     prompts.push(request.prompt);
-    return generateImage(request, ctx);
+    const result = await generateImage(request, ctx);
+    if (nextDrawing === null) return result;
+    const drawn = deterministicPng(nextDrawing, request.size);
+    nextDrawing = null;
+    return {
+      ...result,
+      images: [
+        {
+          ref: result.imageRefs[0]!,
+          base64: Buffer.from(drawn.bytes).toString('base64'),
+          mimeType: drawn.mimeType,
+          width: drawn.width,
+          height: drawn.height,
+        },
+      ],
+    };
   };
   gateway = new AiGateway({
     prisma: platform,
@@ -412,6 +438,7 @@ describe('D-627 · an image job stores its target and the measured balance', () 
     expect(job.colourBalance).toEqual({ main: 60, second: 30, accent: 10 });
     expect(job.colourBalanceMeasured).toBeNull();
 
+    nextDrawing = 'd627-in-the-brand-colours';
     const before = prompts.length;
     const outcome = await runCreativeGenerationJob(
       host(fixtures.a.workspaceId, fixtures.a.userId),
