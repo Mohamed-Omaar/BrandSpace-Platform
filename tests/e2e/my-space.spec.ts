@@ -82,6 +82,16 @@ async function settled(locator: Locator) {
   return last;
 }
 
+/**
+ * In the middle of the day, away from its edges: there a drag scrolls the day
+ * along, and lands later than the distance travelled.
+ */
+async function toMiddle(locator: Locator): Promise<void> {
+  await locator.evaluate((element) =>
+    element.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' }),
+  );
+}
+
 /** Press on `from`, travel by (dx, dy), and release. */
 async function drag(page: Page, from: Locator, dx: number, dy: number): Promise<void> {
   const box = await boxOf(from);
@@ -235,11 +245,14 @@ for (const locale of ['en', 'ar'] as const) {
     await addTask(page, 'Second call', { date: day, time: '09:15' });
     const early = page.locator('[data-kind="task"]').filter({ hasText: 'Early call' });
     const second = page.locator('[data-kind="task"]').filter({ hasText: 'Second call' });
-    await early.scrollIntoViewIfNeeded();
+    await toMiddle(early);
+    // One row below the last, once both are in place, and later is further
+    // from the start edge.
+    await expect
+      .poll(async () => Math.round((await boxOf(second)).y - (await boxOf(early)).y))
+      .toBe(54);
     const a = await settled(early);
     const b = await settled(second);
-    // One row below the last, and later is further from the start edge.
-    expect(Math.round(b.y - a.y)).toBe(54);
     if (locale === 'ar') expect(b.x + b.width).toBeLessThan(a.x + a.width);
     else expect(b.x).toBeGreaterThan(a.x);
 
@@ -284,7 +297,7 @@ for (const locale of ['en', 'ar'] as const) {
     const before = await stored();
     await page.keyboard.press('Escape');
     const reminder = page.locator('[data-kind="reminder"]');
-    await reminder.scrollIntoViewIfNeeded();
+    await toMiddle(reminder);
     await settled(reminder);
     await drag(page, reminder, later, 0);
     await expect(reminder.locator('[data-time]')).toHaveText('16:00');
