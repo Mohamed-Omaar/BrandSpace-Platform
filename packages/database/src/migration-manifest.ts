@@ -120,4 +120,5 @@ export const EXPECTED_MIGRATIONS: readonly string[] = [
   '20261205120000_secret_version_no_delete',
   '20261205130000_colour_balance',
   '20261225090000_my_space',
+  '20261227090000_my_space_projects_habits',
 ];

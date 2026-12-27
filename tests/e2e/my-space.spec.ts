@@ -5,6 +5,7 @@ import { DASHBOARD_BASE_URL } from './apps';
 import { inlineEndOverhang } from './overflow';
 import { enter, ownWorkspace, type OwnWorkspace } from './own-workspace';
 import { withPlatformPrisma } from './platform-prisma';
+import { addTask, open, widget } from './my-space-page';
 import { finger } from './pointer-drag';
 
 /**
@@ -54,14 +55,6 @@ async function propose(own: OwnWorkspace, title: string, proposedLocalTime: stri
   );
 }
 
-async function open(page: Page, locale = 'en', query = ''): Promise<void> {
-  await page.goto(`${DASHBOARD_BASE_URL}/${locale}/my-space${query}`);
-  await expect(page.getByTestId('my-space-grid')).toHaveAttribute('data-placed', '');
-  await expect(page.getByTestId('my-space-grid')).toHaveAttribute('data-drag-ready', '');
-}
-
-const widget = (page: Page, id: string) => page.getByTestId(`my-space-widget-${id}`);
-
 async function boxOf(locator: Locator) {
   const box = await locator.boundingBox();
   if (!box) throw new Error('not on screen');
@@ -108,20 +101,6 @@ const layoutSaved = (page: Page, id: string, box: string) =>
     await page.reload();
     await expect(widget(page, id)).toHaveAttribute('data-box', box, { timeout: 1500 });
   }).toPass({ timeout: 20_000 });
-
-async function addTask(
-  page: Page,
-  title: string,
-  more: { date?: string; time?: string; important?: boolean } = {},
-): Promise<void> {
-  await page.getByTestId('my-space-add-task').click();
-  await page.getByTestId('my-space-item-title').fill(title);
-  if (more.date !== undefined) await page.getByTestId('my-space-item-date').fill(more.date);
-  if (more.time) await page.getByTestId('my-space-item-time').fill(more.time);
-  if (more.important) await page.getByTestId('my-space-item-important').check();
-  await page.getByTestId('my-space-item-save').click();
-  await expect(page.getByTestId('my-space-item-dialog')).toHaveCount(0);
-}
 
 for (const locale of ['en', 'ar'] as const) {
   test(`${locale}: widgets are arranged by mouse, keyboard and menu, and stay arranged`, async ({

@@ -51,11 +51,14 @@ export {
   PERSONAL_EVENT_DEFAULT_MINUTES,
   PERSONAL_ITEM_TITLE_MAX,
 } from './personal-space';
-export type {
-  PersonalItemInput,
-  PersonalItemKind,
-  PersonalItemView,
-  PersonalSpaceOptions,
-} from './personal-space';
-export { DEFAULT_SPACE_LAYOUT, parseSpaceLayout } from './space-layout';
+export type { PersonalItemInput, PersonalItemKind, PersonalItemView } from './personal-space';
+export type { PersonalSpaceOptions } from './personal-values';
+// Stage 2 (D-629) — projects with their links, habits, and what Undo gives back.
+export { PersonalProjectsService } from './personal-projects';
+export type { PersonalProjectInput, PersonalProjectView } from './personal-projects';
+export { PersonalHabitsService, PERSONAL_HABIT_DAYS } from './personal-habits';
+export type { PersonalHabitView } from './personal-habits';
+export { openPersonalUndo, signPersonalUndo } from './personal-undo';
+export type { PersonalUndoKind, PersonalUndoPayloads } from './personal-undo';
+export { DEFAULT_SPACE_LAYOUT, parseSpaceLayout, storedSpaceLayout } from './space-layout';
 export type { SpaceBox, SpaceLayout, SpaceWidgetId, SpaceWidth } from './space-layout';

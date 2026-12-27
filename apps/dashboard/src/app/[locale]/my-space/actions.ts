@@ -3,17 +3,28 @@
 import { randomUUID } from 'node:crypto';
 import { unstable_rethrow } from 'next/navigation';
 import { instantForIntent } from '@brandspace/content';
-import { isReminderTimeZone } from '@brandspace/collaboration';
+import {
+  isReminderTimeZone,
+  openPersonalUndo,
+  signPersonalUndo,
+  type PersonalUndoKind,
+  type PersonalUndoPayloads,
+} from '@brandspace/collaboration';
 import { createLogger, internalErrorFields, isAppError, systemClock } from '@brandspace/shared';
 import { inPersonalSpace } from '../../../server/personal-notes-context';
-import { itemOf, mySpaceMonth, noteOf } from '../../../server/my-space';
+import type { WorkspaceSession } from '../../../server/customer-context';
+import { habitOf, itemOf, mySpaceMonth, noteOf, projectOf } from '../../../server/my-space';
+import { personalUndoKey } from '../../../server/personal-undo-key';
 import type {
   SpaceFailure,
+  SpaceHabit,
   SpaceItem,
   SpaceItemInput,
   SpaceMonth,
   SpaceNote,
   SpaceNoteText,
+  SpaceProject,
+  SpaceProjectInput,
   SpaceResult,
 } from './types';
 
@@ -69,14 +80,23 @@ export async function loadMonthAction(
 
 export async function createItemAction(
   locale: string,
-  input: SpaceItemInput & { readonly done?: boolean },
+  input: SpaceItemInput,
 ): Promise<SpaceResult<SpaceItem>> {
   return answer(() =>
-    inPersonalSpace(localeOf(locale), async ({ space }) => {
-      const created = await space.create(input);
-      // Undoing the delete of a finished task brings it back finished.
-      return itemOf(input.done === true ? await space.setDone(created.id, true) : created);
-    }),
+    inPersonalSpace(localeOf(locale), async ({ space }) => itemOf(await space.create(input))),
+  );
+}
+
+/** Undo of a delete: the item as it was, finished if it was finished. */
+export async function restoreItemAction(
+  locale: string,
+  input: SpaceItemInput,
+  done: boolean,
+): Promise<SpaceResult<SpaceItem>> {
+  return answer(() =>
+    inPersonalSpace(localeOf(locale), async ({ space }) =>
+      itemOf(await space.restore(input, done === true)),
+    ),
   );
 }
 
@@ -122,6 +142,182 @@ export async function saveLayoutAction(
       await space.saveLayout(layout);
       return null;
     }),
+  );
+}
+
+// --- projects and habits (D-629) ----------------------------------------------
+
+const scopeOf = (session: WorkspaceSession) => ({
+  workspaceId: session.workspace.workspaceId,
+  ownerUserId: session.customer.userId,
+});
+
+/** What was deleted, signed for this person and workspace, for Undo to send back. */
+const receiptFor = <K extends PersonalUndoKind>(
+  session: WorkspaceSession,
+  kind: K,
+  was: PersonalUndoPayloads[K],
+) => signPersonalUndo(personalUndoKey(), scopeOf(session), systemClock.now(), kind, was);
+
+function redeem<K extends PersonalUndoKind>(session: WorkspaceSession, kind: K, receipt: unknown) {
+  const was = openPersonalUndo(
+    personalUndoKey(),
+    scopeOf(session),
+    systemClock.now(),
+    kind,
+    receipt,
+  );
+  if (!was) throw new Refused('missing');
+  return was;
+}
+
+/** A null id is a new project. */
+export async function saveProjectAction(
+  locale: string,
+  projectId: string | null,
+  input: SpaceProjectInput,
+): Promise<SpaceResult<SpaceProject>> {
+  return answer(() =>
+    inPersonalSpace(localeOf(locale), async ({ projects }) =>
+      projectOf(
+        projectId === null
+          ? await projects.create(input)
+          : await projects.update(String(projectId), input),
+      ),
+    ),
+  );
+}
+
+export async function deleteProjectAction(
+  locale: string,
+  projectId: string,
+): Promise<SpaceResult<string>> {
+  return answer(() =>
+    inPersonalSpace(localeOf(locale), async ({ projects }, session) =>
+      receiptFor(session, 'project', await projects.remove(String(projectId))),
+    ),
+  );
+}
+
+export async function restoreProjectAction(
+  locale: string,
+  receipt: string,
+): Promise<SpaceResult<{ readonly project: SpaceProject; readonly taskIds: readonly string[] }>> {
+  return answer(() =>
+    inPersonalSpace(localeOf(locale), async ({ projects }, session) => {
+      const back = await projects.restore(redeem(session, 'project', receipt));
+      return { project: projectOf(back.project), taskIds: back.taskIds };
+    }),
+  );
+}
+
+/** A null id is a new link. */
+export async function saveLinkAction(
+  locale: string,
+  projectId: string,
+  linkId: string | null,
+  input: { readonly name: string; readonly url: string },
+): Promise<SpaceResult<SpaceProject>> {
+  return answer(() =>
+    inPersonalSpace(localeOf(locale), async ({ projects }) =>
+      projectOf(
+        linkId === null
+          ? await projects.addLink(String(projectId), input)
+          : await projects.updateLink(String(linkId), input),
+      ),
+    ),
+  );
+}
+
+export async function orderLinksAction(
+  locale: string,
+  projectId: string,
+  linkIds: readonly string[],
+): Promise<SpaceResult<SpaceProject>> {
+  return answer(() =>
+    inPersonalSpace(localeOf(locale), async ({ projects }) =>
+      projectOf(await projects.orderLinks(String(projectId), linkIds)),
+    ),
+  );
+}
+
+export async function deleteLinkAction(
+  locale: string,
+  linkId: string,
+): Promise<SpaceResult<string>> {
+  return answer(() =>
+    inPersonalSpace(localeOf(locale), async ({ projects }, session) =>
+      receiptFor(session, 'link', await projects.removeLink(String(linkId))),
+    ),
+  );
+}
+
+export async function restoreLinkAction(
+  locale: string,
+  receipt: string,
+): Promise<SpaceResult<SpaceProject>> {
+  return answer(() =>
+    inPersonalSpace(localeOf(locale), async ({ projects }, session) =>
+      projectOf(await projects.restoreLink(redeem(session, 'link', receipt))),
+    ),
+  );
+}
+
+/** A null id is a new habit. */
+export async function saveHabitAction(
+  locale: string,
+  habitId: string | null,
+  name: string,
+): Promise<SpaceResult<SpaceHabit>> {
+  return answer(() =>
+    inPersonalSpace(localeOf(locale), async ({ habits }) =>
+      habitOf(
+        habitId === null
+          ? await habits.create({ name })
+          : await habits.rename(String(habitId), name),
+      ),
+    ),
+  );
+}
+
+/** Which days may be marked is the service's to say, from the server's own clock. */
+export async function markHabitAction(
+  locale: string,
+  habitId: string,
+  mark: { readonly date: string; readonly done: boolean; readonly timeZone: string },
+): Promise<SpaceResult<SpaceHabit>> {
+  return answer(() =>
+    inPersonalSpace(localeOf(locale), async ({ habits }) =>
+      habitOf(
+        await habits.mark(String(habitId), {
+          date: mark.date,
+          done: mark.done === true,
+          timeZone: mark.timeZone,
+        }),
+      ),
+    ),
+  );
+}
+
+export async function deleteHabitAction(
+  locale: string,
+  habitId: string,
+): Promise<SpaceResult<string>> {
+  return answer(() =>
+    inPersonalSpace(localeOf(locale), async ({ habits }, session) =>
+      receiptFor(session, 'habit', await habits.remove(String(habitId))),
+    ),
+  );
+}
+
+export async function restoreHabitAction(
+  locale: string,
+  receipt: string,
+): Promise<SpaceResult<SpaceHabit>> {
+  return answer(() =>
+    inPersonalSpace(localeOf(locale), async ({ habits }, session) =>
+      habitOf(await habits.restore(redeem(session, 'habit', receipt))),
+    ),
   );
 }
 

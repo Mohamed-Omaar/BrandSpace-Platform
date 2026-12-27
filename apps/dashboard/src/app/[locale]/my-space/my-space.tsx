@@ -18,6 +18,7 @@ import {
   openNoteAction,
   pinNoteAction,
   remindNoteAction,
+  restoreItemAction,
   saveLayoutAction,
   saveNoteAction,
   searchNotesAction,
@@ -27,20 +28,30 @@ import {
 import type { ChecklistTab } from './checklist';
 import { DayActions, DayTimeline } from './day-widget';
 import { clockText, splitLocal } from './days';
+import { createFocusStore } from './focus';
+import { FocusClock, FocusWidget } from './focus-widget';
+import { HabitDialog, HabitsWidget } from './habits-widget';
 import { ItemDialog } from './item-dialog';
 import { NoteDialog, NotesWidget } from './notes-widget';
+import { ProjectDialog } from './project-dialog';
+import { ProjectsWidget, progressOf } from './projects-widget';
 import { TasksWidget } from './tasks-widget';
 import { busyDays, dayEntries, type DayEntry } from './timeline';
 import type {
+  SpaceHabit,
   SpaceItem,
   SpaceItemInput,
   SpaceMonth,
   SpaceNote,
   SpaceNoteText,
   SpacePost,
+  SpaceProject,
+  SpaceProjectInput,
   SpaceReminder,
   SpaceResult,
 } from './types';
+import { useHabits } from './use-habits';
+import { useProjects } from './use-projects';
 import { WidgetGrid } from './widget-grid';
 import { dayText, failureText, say, type Words } from './words';
 
@@ -59,6 +70,7 @@ const NEW_TASK: SpaceItemInput = {
   startMinute: null,
   durationMinutes: null,
   important: false,
+  projectId: null,
 };
 
 const inputOf = (item: SpaceItem): SpaceItemInput => ({
@@ -68,6 +80,7 @@ const inputOf = (item: SpaceItem): SpaceItemInput => ({
   startMinute: item.startMinute,
   durationMinutes: item.durationMinutes,
   important: item.important,
+  projectId: item.projectId,
 });
 
 const byKey = <T,>(rows: readonly T[], key: (row: T) => string) =>
@@ -78,6 +91,9 @@ export function MySpace({
   t,
   first,
   firstNotes,
+  firstProjects,
+  firstHabits,
+  personId,
   savedLayout,
   workspaceZone,
   serverNow,
@@ -88,6 +104,10 @@ export function MySpace({
   readonly t: Words;
   readonly first: SpaceMonth;
   readonly firstNotes: readonly SpaceNote[];
+  readonly firstProjects: readonly SpaceProject[];
+  readonly firstHabits: readonly SpaceHabit[];
+  /** Whose focus timer this browser is to show. */
+  readonly personId: string;
   readonly savedLayout: SpaceLayout | null;
   readonly workspaceZone: string;
   /** Milliseconds, so the first paint is the same on both sides. */
@@ -122,6 +142,15 @@ export function MySpace({
     readonly text: SpaceNoteText | null;
     readonly note: SpaceNote | null;
   } | null>(null);
+  /** The open project; a null id is a new one. */
+  const [folder, setFolder] = useState<{ readonly id: string | null } | null>(null);
+  /** What was just deleted inside the open project, to be undone there. */
+  const [folderUndo, setFolderUndo] = useState<{
+    readonly message: string;
+    readonly run: () => void;
+  } | null>(null);
+  const [habitForm, setHabitForm] = useState<{ readonly habit: SpaceHabit | null } | null>(null);
+  const focus = useMemo(() => createFocusStore(personId), [personId]);
   const loaded = useRef(new Set([first.month]));
 
   useEffect(() => {
@@ -164,6 +193,9 @@ export function MySpace({
     },
     [fail],
   );
+
+  const projects = useProjects({ locale, first: firstProjects, ask });
+  const habits = useHabits({ locale, first: firstHabits, ask });
 
   const month = day.slice(0, 7);
   const ensureMonth = useCallback(
@@ -218,6 +250,27 @@ export function MySpace({
       updateItemAction(locale, item.id, { important: !item.important }),
     );
 
+  const toastUndo = (message: string, run: () => void) =>
+    showToast({
+      tone: 'success',
+      message,
+      action: { label: t['mySpace.undo'] ?? '', testId: 'my-space-undo', onAction: run },
+    });
+  /** Undo where the person is: inside the open project, or as a toast on the page. */
+  const offerUndo = (message: string, run: () => void) => {
+    if (!folder) {
+      toastUndo(message, run);
+      return;
+    }
+    setFolderUndo({
+      message,
+      run: () => {
+        setFolderUndo(null);
+        run();
+      },
+    });
+  };
+
   const saveItem = async (input: SpaceItemInput) => {
     setBusy(true);
     const current = editing?.item ?? null;
@@ -240,21 +293,70 @@ export function MySpace({
     if (!result.ok) return;
     drop(item.id);
     setEditing(null);
-    showToast({
-      tone: 'success',
-      message: t['mySpace.item.deleted'] ?? '',
-      action: {
-        label: t['mySpace.undo'] ?? '',
-        testId: 'my-space-undo',
-        onAction: () => {
-          void ask(() =>
-            createItemAction(locale, { ...inputOf(item), done: item.doneAt !== null }),
-          ).then((back) => {
-            if (back.ok) put(back.value);
-          });
+    offerUndo(t['mySpace.item.deleted'] ?? '', () => {
+      void ask(() => restoreItemAction(locale, inputOf(item), item.doneAt !== null)).then(
+        (back) => {
+          if (back.ok) put(back.value);
         },
-      },
+      );
     });
+  };
+
+  // --- projects and habits -------------------------------------------------------
+  const setProjectOf = (ids: readonly string[], projectId: string | null) =>
+    setItems((have) => {
+      const next = new Map(have);
+      for (const id of ids) {
+        const item = next.get(id);
+        if (item) next.set(id, { ...item, projectId });
+      }
+      return next;
+    });
+  const openFolder = (id: string | null) => {
+    setFolderUndo(null);
+    setFolder({ id });
+  };
+  /** Run something the open dialog waits for. */
+  const whileBusy = async <T,>(run: () => Promise<T>): Promise<T> => {
+    setBusy(true);
+    const result = await run();
+    setBusy(false);
+    return result;
+  };
+  const saveProject = async (input: SpaceProjectInput): Promise<boolean> => {
+    const saved = await whileBusy(() => projects.save(folder?.id ?? null, input));
+    // Closed meanwhile stays closed.
+    if (saved) setFolder((have) => have && { id: saved.id });
+    return saved !== null;
+  };
+  const deleteProject = async (projectId: string) => {
+    const receipt = await whileBusy(() => projects.remove(projectId));
+    if (receipt === null) return;
+    setFolder(null);
+    setProjectOf(
+      [...items.values()].filter((item) => item.projectId === projectId).map((item) => item.id),
+      null,
+    );
+    toastUndo(t['mySpace.projects.deleted'] ?? '', () => {
+      void projects.restore(receipt).then((taskIds) => {
+        if (taskIds) setProjectOf(taskIds, projectId);
+      });
+    });
+  };
+  const deleteLink = async (projectId: string, linkId: string) => {
+    const receipt = await whileBusy(() => projects.removeLink(projectId, linkId));
+    if (receipt === null) return;
+    offerUndo(t['mySpace.links.deleted'] ?? '', () => void projects.restoreLink(receipt));
+  };
+  const saveHabit = async (name: string) => {
+    const habitId = habitForm?.habit?.id ?? null;
+    if (await whileBusy(() => habits.save(habitId, name))) setHabitForm(null);
+  };
+  const deleteHabit = async (habitId: string) => {
+    const receipt = await whileBusy(() => habits.remove(habitId));
+    if (receipt === null) return;
+    setHabitForm(null);
+    toastUndo(t['mySpace.habits.deleted'] ?? '', () => void habits.restore(receipt));
   };
 
   // --- moving on the timeline -------------------------------------------------
@@ -436,19 +538,23 @@ export function MySpace({
       items: [...items.values()],
       reminders: [...reminders.values()],
       posts: [...posts.values()],
+      projects: projects.list,
     }),
-    [items, reminders, posts],
+    [items, reminders, posts, projects.list],
   );
   const entries = useMemo(() => dayEntries(day, data, localOf), [day, data, localOf]);
   const busyOn = useMemo(() => busyDays(data, localOf), [data, localOf]);
   const addOn = (startMinute: number | null) =>
     setEditing({ item: null, start: { ...NEW_TASK, date: day, startMinute } });
   const edit = (item: SpaceItem) => setEditing({ item, start: inputOf(item) });
+  const progress = useMemo(() => progressOf(data.items), [data.items]);
+  const opened = folder?.id ? (projects.byId.get(folder.id) ?? null) : null;
   const newNote = () => setOpen({ text: null, note: null });
 
   const waiting = open?.note?.reminder;
   return (
     <>
+      <FocusClock store={focus} t={t} />
       <div ref={barRef} className="bsp-ms-bar">
         <p className="bsp-ms-hint">{t['mySpace.private']}</p>
         <a
@@ -540,6 +646,7 @@ export function MySpace({
                 onEdit={edit}
                 onToggle={toggle}
                 onNote={(noteId) => void openNote(noteId)}
+                onProject={openFolder}
                 onMove={onMove}
               />
             ),
@@ -550,6 +657,7 @@ export function MySpace({
             body: (
               <TasksWidget
                 items={data.items}
+                projects={projects.byId}
                 today={today}
                 tab={tab}
                 locale={locale}
@@ -593,13 +701,88 @@ export function MySpace({
               />
             ),
           },
+          {
+            id: 'projects',
+            title: t['mySpace.widget.name.projects'] ?? '',
+            body: (
+              <ProjectsWidget
+                projects={projects.list}
+                progress={progress}
+                locale={locale}
+                t={t}
+                onAdd={() => openFolder(null)}
+                onOpen={openFolder}
+              />
+            ),
+          },
+          {
+            id: 'habits',
+            title: t['mySpace.widget.name.habits'] ?? '',
+            body: (
+              <HabitsWidget
+                habits={habits.list}
+                today={today}
+                locale={locale}
+                t={t}
+                onAdd={() => setHabitForm({ habit: null })}
+                onEdit={(habit) => setHabitForm({ habit })}
+                onMark={(habit, date, done) => void habits.mark(habit, date, done, zone)}
+              />
+            ),
+          },
+          {
+            id: 'focus',
+            title: t['mySpace.widget.name.focus'] ?? '',
+            body: <FocusWidget store={focus} t={t} />,
+          },
         ]}
       />
 
+      {folder && (folder.id === null || opened) ? (
+        <ProjectDialog
+          project={opened}
+          tasks={data.items.filter((item) => opened !== null && item.projectId === opened.id)}
+          busy={busy}
+          undo={folderUndo}
+          locale={locale}
+          t={t}
+          onSave={saveProject}
+          onClose={() => setFolder(null)}
+          onDelete={() => {
+            if (opened) void deleteProject(opened.id);
+          }}
+          onSaveLink={async (linkId, input) =>
+            opened !== null &&
+            (await whileBusy(() => projects.saveLink(opened.id, linkId, input))) !== null
+          }
+          onDeleteLink={(linkId) => {
+            if (opened) void deleteLink(opened.id, linkId);
+          }}
+          onOrderLinks={(linkIds) => {
+            if (opened) void projects.orderLinks(opened, linkIds);
+          }}
+          onAddTask={() => setEditing({ item: null, start: { ...NEW_TASK, projectId: folder.id } })}
+          onEditTask={edit}
+          onToggleTask={toggle}
+        />
+      ) : null}
+      {habitForm ? (
+        <HabitDialog
+          habit={habitForm.habit}
+          busy={busy}
+          t={t}
+          onSave={(name) => void saveHabit(name)}
+          onClose={() => setHabitForm(null)}
+          onDelete={() => {
+            if (habitForm.habit) void deleteHabit(habitForm.habit.id);
+          }}
+        />
+      ) : null}
       {editing ? (
         <ItemDialog
           item={editing.item}
           start={editing.start}
+          projects={projects.list}
           busy={busy}
           t={t}
           onSave={(input) => void saveItem(input)}

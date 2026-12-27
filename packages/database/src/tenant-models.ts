@@ -136,6 +136,10 @@ export const STRICT_TENANT_MODELS = [
   // My Space (D-628) — tasks, events and page layout, one person each.
   'PersonalItem',
   'PersonalSpaceLayout',
+  'PersonalProject',
+  'PersonalProjectLink',
+  'PersonalHabit',
+  'PersonalHabitDay',
   'CopilotActionPlan',
   'CopilotToolCall',
   'AutomationRule',
@@ -327,6 +331,10 @@ export const PERSONAL_OWNER_MODELS = [
   'PersonalNoteReminder',
   'PersonalItem',
   'PersonalSpaceLayout',
+  'PersonalProject',
+  'PersonalProjectLink',
+  'PersonalHabit',
+  'PersonalHabitDay',
 ] as const;
 
 /** Every model that must carry an RLS policy. */
@@ -417,6 +425,10 @@ export const MODEL_TABLE_NAMES: Record<string, string> = {
   PersonalNoteReminder: 'personal_note_reminder',
   PersonalItem: 'personal_item',
   PersonalSpaceLayout: 'personal_space_layout',
+  PersonalProject: 'personal_project',
+  PersonalProjectLink: 'personal_project_link',
+  PersonalHabit: 'personal_habit',
+  PersonalHabitDay: 'personal_habit_day',
   CopilotActionPlan: 'copilot_action_plan',
   CopilotToolCall: 'copilot_tool_call',
   AutomationRule: 'automation_rule',

@@ -4,7 +4,8 @@ import { inPersonalSpace } from '../../../../server/personal-notes-context';
 
 /**
  * MY SPACE (D-628) — "DOWNLOAD MY DATA": the signed-in person's OWN tasks,
- * events, page layout and notes in this workspace, as one JSON file.
+ * events, page layout and notes in this workspace, and since D-629 (version 2
+ * of the file) their projects, links and habits, as one JSON file.
  *
  * Open to every member from My Space itself, which corrects D-609's link: it
  * stood only on a settings page that owners and admins alone can open. Whose
@@ -17,16 +18,21 @@ export async function GET(
   { params }: { params: Promise<{ locale: string }> },
 ): Promise<Response> {
   const { locale } = await params;
-  const own = await inPersonalSpace(locale, async ({ notes, space }, session) => ({
-    workspace: session.workspace.workspaceName,
-    items: await space.exportItems(),
-    layout: await space.layout(),
-    notes: await notes.exportAll(),
-  }));
+  const own = await inPersonalSpace(
+    locale,
+    async ({ notes, space, projects, habits }, session) => ({
+      workspace: session.workspace.workspaceName,
+      items: await space.exportItems(),
+      projects: await projects.list(),
+      habits: await habits.exportAll(),
+      layout: await space.layout(),
+      notes: await notes.exportAll(),
+    }),
+  );
   const now = systemClock.now();
   const file = {
     kind: 'brandspace.my-space',
-    version: 1,
+    version: 2,
     exportedAt: now.toISOString(),
     workspace: own.workspace,
     items: own.items.map((item) => ({
@@ -37,8 +43,23 @@ export async function GET(
       durationMinutes: item.durationMinutes,
       important: item.important,
       doneAt: item.doneAt?.toISOString() ?? null,
+      projectId: item.projectId,
       createdAt: item.createdAt.toISOString(),
       updatedAt: item.updatedAt.toISOString(),
+    })),
+    projects: own.projects.map((project) => ({
+      id: project.id,
+      name: project.name,
+      goal: project.goal,
+      goalDate: project.goalDate,
+      colour: project.colour,
+      createdAt: project.createdAt.toISOString(),
+      links: project.links.map(({ name, url }) => ({ name, url })),
+    })),
+    habits: own.habits.map((habit) => ({
+      name: habit.name,
+      createdAt: habit.createdAt.toISOString(),
+      days: habit.days,
     })),
     layout: own.layout,
     notes: own.notes.map((note) => ({
