@@ -952,6 +952,7 @@ export function CustomerShell({
   pageMeta,
   actions,
   fab,
+  fabLabel,
   banner,
   contentLang,
   children,
@@ -978,6 +979,8 @@ export function CustomerShell({
   readonly contentLang?: string | undefined;
   /** The floating Copilot. */
   readonly fab?: ReactNode;
+  /** The words on `fab`: the phone header keeps room for them from the first paint. */
+  readonly fabLabel?: string;
   readonly banner?: ReactNode;
   readonly children: ReactNode;
 }) {
@@ -1232,7 +1235,12 @@ export function CustomerShell({
           <div className="bsp-actions">
             {pageMeta}
             {actions}
-            {fab ? <span ref={fabSlotRef} className="bsp-fab-slot" aria-hidden="true" /> : null}
+            {fab ? (
+              <span ref={fabSlotRef} className="bsp-fab-slot" aria-hidden="true">
+                {/* The button's own width, there before the page's code can measure it. */}
+                <span className="bsp-fab-size" data-label={fabLabel} />
+              </span>
+            ) : null}
           </div>
         </header>
         <main id="main" className="bsp-scroll">

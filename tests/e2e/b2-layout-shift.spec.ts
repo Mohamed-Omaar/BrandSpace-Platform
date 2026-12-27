@@ -96,6 +96,53 @@ for (const path of ['brand-brain', 'strategy'] as const) {
   });
 }
 
+/*
+ * The phone header keeps the Copilot button's room from the first paint. It
+ * used to appear only once the page's code had measured the button: on a page
+ * with a short title that pushed the header's buttons onto a second row, and
+ * until then the button stood over the menu button.
+ */
+for (const locale of ['en', 'ar'] as const) {
+  test(`the phone header and its Copilot button are in place before the page's code arrives (${locale})`, async ({
+    page,
+  }) => {
+    test.setTimeout(120_000);
+    await signIn(page, locale);
+    await page.route('**/_next/static/**/*.js*', async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 2_500));
+      await route.continue();
+    });
+    const button = page.getByTestId('topbar-copilot');
+    const slot = page.locator('.bsp-fab-slot');
+    const places = async () => {
+      await page.evaluate(() => document.fonts.ready.then(() => undefined));
+      return {
+        page: (await page.locator('#main').boundingBox())!,
+        button: (await button.boundingBox())!,
+        menu: (await page.getByTestId('open-navigation').boundingBox())!,
+      };
+    };
+    for (const width of [320, 393, 480, 767]) {
+      await page.setViewportSize({ width, height: 727 });
+      await page.goto(`${DASHBOARD_BASE_URL}/${locale}/analytics`, { waitUntil: 'commit' });
+      await expect(button).toBeVisible();
+      const before = await places();
+      await expect(slot, 'measured before the code arrived').not.toHaveAttribute('data-on', '');
+      await expect(slot).toHaveAttribute('data-on', '');
+      const after = await places();
+      const at = `${width}px`;
+      expect(Math.abs(after.page.y - before.page.y), `${at}: the page stays`).toBeLessThan(1);
+      expect(Math.abs(after.button.x - before.button.x), `${at}: the button stays`).toBeLessThan(1);
+      expect(Math.abs(after.button.y - before.button.y), `${at}: the button stays`).toBeLessThan(1);
+      expect(Math.abs(after.button.width - before.button.width)).toBeLessThan(1);
+      const { button: b, menu: m } = before;
+      const over =
+        b.x < m.x + m.width && m.x < b.x + b.width && b.y < m.y + m.height && m.y < b.y + b.height;
+      expect(over, `${at}: the button is not over the menu button`).toBe(false);
+    }
+  });
+}
+
 test("the areas around the Brand Brain orb are in their places before the page's code arrives", async ({
   page,
 }) => {

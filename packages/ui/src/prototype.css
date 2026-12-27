@@ -13001,10 +13001,34 @@ img.bsp-pf-art {
     min-inline-size: 0;
     max-inline-size: 100%;
   }
-  .bsp-fab-slot[data-on] {
+  .bsp-fab-slot {
     display: block;
     block-size: var(--bsp-px-40);
     flex: none;
+    visibility: hidden;
+  }
+  /* Until the shell has measured the button (`data-on`), the slot is as wide as
+     its label makes it, so the header row never wraps when the code arrives.
+     The sizes are `.bsp-fab`'s own, below. */
+  .bsp-fab-size {
+    display: flex;
+    align-items: center;
+    gap: var(--bsp-px-8);
+    padding-inline: var(--bsp-px-4) var(--bsp-px-12);
+    font-size: var(--bsp-fs-13-5);
+    font-weight: 700;
+    line-height: normal;
+    white-space: nowrap;
+  }
+  .bsp-fab-size::before {
+    content: '';
+    inline-size: var(--bsp-px-32);
+  }
+  .bsp-fab-size::after {
+    content: attr(data-label);
+  }
+  .bsp-fab-slot[data-on] > .bsp-fab-size {
+    display: none;
   }
   .bsp-fab {
     position: absolute;
@@ -13022,6 +13046,17 @@ img.bsp-pf-art {
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
     box-shadow: none;
+  }
+  /* Before the shell has placed it, the button stands on its slot where the
+     browser can do that by itself, not over the menu button and the title. */
+  @supports (top: anchor(--bsp-fab-slot top)) {
+    .bsp-fab-slot {
+      anchor-name: --bsp-fab-slot;
+    }
+    .bsp-fab {
+      top: var(--bsp-fab-y, anchor(--bsp-fab-slot top));
+      left: var(--bsp-fab-left, anchor(--bsp-fab-slot left));
+    }
   }
   .bsp-fab .bsp-fab-mark {
     width: var(--bsp-px-32);
