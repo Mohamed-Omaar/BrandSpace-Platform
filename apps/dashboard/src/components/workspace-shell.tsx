@@ -1170,6 +1170,7 @@ export async function WorkspaceShell({
         pageMeta={meta}
         actions={headerActions}
         fab={fab}
+        fabLabel={t('topbar.copilot')}
       >
         {hero ?? null}
         {actions ? (
