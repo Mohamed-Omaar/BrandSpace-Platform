@@ -135,6 +135,8 @@ describe('M5 — order and schema', () => {
       '20261205130000_colour_balance',
       // My Space (D-628): a person's own items and layout.
       '20261225090000_my_space',
+      // My Space, stage 2 (D-629): projects, links and habits.
+      '20261227090000_my_space_projects_habits',
     ]);
   });
 

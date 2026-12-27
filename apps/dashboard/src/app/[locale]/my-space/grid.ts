@@ -2,6 +2,7 @@ import {
   SPACE_COLUMNS,
   SPACE_MAX_ROWS,
   SPACE_MIN_SIZE,
+  pack,
   type SpaceBox,
   type SpaceWidgetId,
   type SpaceWidth,
@@ -12,6 +13,8 @@ import {
  * columns and rows counted from the inline-start edge, so the same numbers
  * serve both directions.
  */
+
+export { pack };
 
 export const ROW_PX = 40;
 export const GAP_PX = 14;
@@ -29,42 +32,6 @@ export function minSize(id: SpaceWidgetId, width: SpaceWidth): readonly [number,
 
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
 const middle = (box: SpaceBox) => box.y + box.h / 2;
-
-/**
- * Drop the shown widgets one after another, in the order of their middles, onto
- * whatever is already below them: none overlap and no gap is left above one.
- * `active` is the widget being moved, placed by `key` instead of its middle.
- * Hidden widgets keep their size and come back where they were.
- */
-export function pack(
-  boxes: readonly SpaceBox[],
-  hidden: readonly SpaceWidgetId[],
-  width: SpaceWidth,
-  active?: SpaceWidgetId,
-  key = 0,
-): SpaceBox[] {
-  const columns = SPACE_COLUMNS[width];
-  const floor = Array<number>(columns).fill(0);
-  const orderOf = (box: SpaceBox) => (box.id === active ? key : middle(box));
-  const shown = boxes
-    .filter((box) => !hidden.includes(box.id))
-    .sort(
-      (a, b) =>
-        orderOf(a) - orderOf(b) ||
-        (a.id === active ? -1 : b.id === active ? 1 : 0) ||
-        a.x - b.x ||
-        a.id.localeCompare(b.id),
-    );
-  const placed = new Map<SpaceWidgetId, SpaceBox>();
-  for (const box of shown) {
-    const w = clamp(box.w, 1, columns);
-    const x = clamp(box.x, 0, columns - w);
-    const y = Math.max(...floor.slice(x, x + w));
-    floor.fill(y + box.h, x, x + w);
-    placed.set(box.id, { ...box, x, y, w });
-  }
-  return boxes.map((box) => placed.get(box.id) ?? box);
-}
 
 /** Put a widget at a column and row; a neighbour it mostly covers trades places with it. */
 export function moveTo(

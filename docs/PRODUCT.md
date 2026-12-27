@@ -210,6 +210,8 @@ independently regardless, answering 404 exactly as a route that does not exist w
 private page with the person's own day, checklist and notes in this workspace. Nobody else, the
 workspace's owner and BrandSpace staff included, can read what is written there. The workspace's
 planned posts appear on its timeline read only, for a member who may read content, within their brands.
+Stage 2 (D-629) adds the person's own projects (a goal, links and tasks), habits marked over the last
+seven days, and a focus timer kept in their browser alone.
 
 ### 5.0.1 One sidebar, two selectors
 

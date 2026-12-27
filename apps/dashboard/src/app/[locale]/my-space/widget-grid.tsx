@@ -74,6 +74,8 @@ export function WidgetGrid({
 }) {
   const gridRef = useRef<HTMLDivElement | null>(null);
   const [size, setSize] = useState<{ width: SpaceWidth; px: number; rtl: boolean } | null>(null);
+  // The first placing is where they are, not somewhere they move to.
+  const [glides, setGlides] = useState(false);
   const [preview, setPreview] = useState<{
     readonly boxes: readonly SpaceBox[];
     readonly id: SpaceWidgetId;
@@ -104,6 +106,16 @@ export function WidgetGrid({
     observer.observe(grid);
     return () => observer.disconnect();
   }, []);
+
+  const measured = size !== null;
+  useEffect(() => {
+    if (!measured) return undefined;
+    // The second frame: by then the first has been drawn in place.
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => setGlides(true));
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [measured]);
 
   const width = size?.width ?? 'wide';
   const hidden = layout.hidden;
@@ -239,6 +251,7 @@ export function WidgetGrid({
         ref={gridRef}
         className="bsp-ms-grid"
         data-placed={size ? '' : undefined}
+        data-glides={glides ? '' : undefined}
         data-width={size?.width}
         data-testid="my-space-grid"
       >

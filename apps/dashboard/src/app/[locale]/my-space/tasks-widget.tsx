@@ -3,12 +3,13 @@
 import { PrototypeIcon, SegmentPill, StarIcon } from '@brandspace/ui';
 import { CHECKLIST_TABS, checklist, type ChecklistTab } from './checklist';
 import { clockText, shiftDay } from './days';
-import type { SpaceItem } from './types';
+import type { SpaceItem, SpaceProject } from './types';
 import { SHORT_DAY, dayText, say, type Words } from './words';
 
 /** MY SPACE (D-628) — THE CHECKLIST: Today, Later and Done. */
 export function TasksWidget({
   items,
+  projects,
   today,
   tab,
   locale,
@@ -20,6 +21,7 @@ export function TasksWidget({
   onImportant,
 }: {
   readonly items: readonly SpaceItem[];
+  readonly projects: ReadonlyMap<string, SpaceProject>;
   readonly today: string;
   readonly tab: ChecklistTab;
   readonly locale: string;
@@ -66,6 +68,7 @@ export function TasksWidget({
           {lists[tab].map((task) => {
             const late = task.doneAt === null && task.date !== null && task.date < today;
             const date = dateOf(task);
+            const project = task.projectId ? projects.get(task.projectId) : undefined;
             return (
               <li
                 key={task.id}
@@ -84,7 +87,7 @@ export function TasksWidget({
                   <span className="bsp-ms-row-t" dir="auto">
                     {task.title}
                   </span>
-                  {date || task.startMinute !== null ? (
+                  {date || project || task.startMinute !== null ? (
                     <span className="bsp-ms-row-s">
                       {date ? (
                         <span data-late={late ? '' : undefined}>
@@ -94,6 +97,7 @@ export function TasksWidget({
                       {task.startMinute !== null ? (
                         <span className="bsp-ltr">{clockText(task.startMinute)}</span>
                       ) : null}
+                      {project ? <span dir="auto">{project.name}</span> : null}
                     </span>
                   ) : null}
                 </button>

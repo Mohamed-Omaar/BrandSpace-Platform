@@ -56,7 +56,9 @@ async function fixtures() {
       where: {
         workspaceId: loaded.customer.workspaceId,
         status: 'ACTIVE',
-        user: { email: { not: loaded.customer.email }, name: { not: null } },
+        // The seeded colleague, by address: other suites leave members of their
+        // own here, several with one name, and an unordered pick may be one.
+        user: { email: loaded.customer.viewerEmail },
       },
       select: { user: { select: { name: true } } },
     });

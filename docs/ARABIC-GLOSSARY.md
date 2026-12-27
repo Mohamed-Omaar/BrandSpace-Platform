@@ -34,6 +34,9 @@ defect. The prototype's Arabic wording is not ported (an allowed difference); it
 | Event (in My Space)                       | حدث (plural أحداث)                                                                | Event                              |
 | Reminder                                  | تذكير (plural تذكيرات)                                                            | Reminder                           |
 | Widget (in My Space)                      | قسم (plural أقسام)                                                                | Widget                             |
+| Project (in My Space, D-629)              | مشروع (plural مشاريع)                                                             | Project                            |
+| Habit (in My Space, D-629)                | عادة (plural عادات)                                                               | Habit                              |
+| Focus timer (D-629)                       | مؤقت التركيز؛ تركيز / استراحة                                                     | Focus timer; Focus / Break         |
 | Notification                              | إشعار (plural إشعارات)                                                            | Notification                       |
 | Team / member / role                      | الفريق / عضو / دور                                                                | Team / Member / Role               |
 | Settings                                  | الإعدادات                                                                         | Settings                           |

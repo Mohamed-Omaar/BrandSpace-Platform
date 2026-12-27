@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { Dialog, SegmentPill } from '@brandspace/ui';
 import { clockText, minuteOf } from './days';
-import type { SpaceItem, SpaceItemInput } from './types';
+import type { SpaceItem, SpaceItemInput, SpaceProject } from './types';
 import type { Words } from './words';
 
 /** MY SPACE (D-628) — ADD OR CHANGE A TASK OR AN EVENT. The way that needs no drag. */
@@ -13,6 +13,7 @@ const NEW_EVENT_MINUTES = 60;
 export function ItemDialog({
   item,
   start,
+  projects,
   busy,
   t,
   onSave,
@@ -22,6 +23,7 @@ export function ItemDialog({
   /** Null is a new one, starting from `start`. */
   readonly item: SpaceItem | null;
   readonly start: SpaceItemInput;
+  readonly projects: readonly SpaceProject[];
   readonly busy: boolean;
   readonly t: Words;
   readonly onSave: (input: SpaceItemInput) => void;
@@ -34,6 +36,7 @@ export function ItemDialog({
   const [time, setTime] = useState(start.startMinute === null ? '' : clockText(start.startMinute));
   const [length, setLength] = useState(String(start.durationMinutes ?? NEW_EVENT_MINUTES));
   const [important, setImportant] = useState(start.important);
+  const [projectId, setProjectId] = useState(start.projectId ?? '');
   const event = kind === 'EVENT';
 
   return (
@@ -85,6 +88,7 @@ export function ItemDialog({
             startMinute,
             durationMinutes: event && startMinute !== null ? Number(length) : null,
             important: !event && important,
+            projectId: event ? null : projectId || null,
           });
         }}
       >
@@ -168,6 +172,27 @@ export function ItemDialog({
             </span>
           ) : null}
         </div>
+        {event || projects.length === 0 ? null : (
+          <>
+            <label className="bsp-lbl" htmlFor="my-space-item-project">
+              {t['mySpace.item.project']}
+            </label>
+            <select
+              id="my-space-item-project"
+              className="bs-control"
+              value={projectId}
+              onChange={(change) => setProjectId(change.target.value)}
+              data-testid="my-space-item-project"
+            >
+              <option value="">{t['mySpace.item.noProject']}</option>
+              {projects.map((project) => (
+                <option key={project.id} value={project.id}>
+                  {project.name}
+                </option>
+              ))}
+            </select>
+          </>
+        )}
         {event ? null : (
           <label className="bsp-ms-check">
             <input
