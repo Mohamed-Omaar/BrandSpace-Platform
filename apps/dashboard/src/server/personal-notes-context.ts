@@ -1,11 +1,17 @@
 import 'server-only';
 import { withWorkspacePerson } from '@brandspace/database';
-import { PersonalNotesService, PersonalSpaceService } from '@brandspace/collaboration';
+import {
+  PersonalHabitsService,
+  PersonalNotesService,
+  PersonalProjectsService,
+  PersonalSpaceService,
+} from '@brandspace/collaboration';
 import { requireWorkspace, type WorkspaceSession } from './customer-context';
 
 /**
  * PR D (D-609) — THE ONLY DOOR TO A PERSON'S PRIVATE DATA IN THE DASHBOARD:
- * their notes, and since D-628 their My Space items and page layout.
+ * their notes, since D-628 their My Space items and page layout, and since
+ * D-629 their projects and habits.
  *
  * Owner condition 4: `app.user_id` is set ONLY here, and only from the
  * SIGNED-IN SESSION — `requireWorkspace` resolves the customer from the
@@ -18,22 +24,30 @@ import { requireWorkspace, type WorkspaceSession } from './customer-context';
 export async function inPersonalSpace<T>(
   locale: string,
   fn: (
-    own: { readonly notes: PersonalNotesService; readonly space: PersonalSpaceService },
+    own: {
+      readonly notes: PersonalNotesService;
+      readonly space: PersonalSpaceService;
+      readonly projects: PersonalProjectsService;
+      readonly habits: PersonalHabitsService;
+    },
     session: WorkspaceSession,
   ) => Promise<T>,
 ): Promise<T> {
   const session = await requireWorkspace(locale);
   const workspaceId = session.workspace.workspaceId;
   const ownerUserId = session.customer.userId;
-  return withWorkspacePerson(workspaceId, ownerUserId, (db) =>
-    fn(
+  return withWorkspacePerson(workspaceId, ownerUserId, (db) => {
+    const options = { db, workspaceId, ownerUserId };
+    return fn(
       {
-        notes: new PersonalNotesService({ db, workspaceId, ownerUserId }),
-        space: new PersonalSpaceService({ db, workspaceId, ownerUserId }),
+        notes: new PersonalNotesService(options),
+        space: new PersonalSpaceService(options),
+        projects: new PersonalProjectsService(options),
+        habits: new PersonalHabitsService(options),
       },
       session,
-    ),
-  );
+    );
+  });
 }
 
 /** The same door, for a screen that needs the notes alone. */

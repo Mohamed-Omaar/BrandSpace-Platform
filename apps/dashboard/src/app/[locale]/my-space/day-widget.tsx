@@ -201,6 +201,7 @@ export function DayTimeline({
   onEdit,
   onToggle,
   onNote,
+  onProject,
   onMove,
 }: {
   readonly day: string;
@@ -216,6 +217,7 @@ export function DayTimeline({
   readonly onEdit: (item: SpaceItem) => void;
   readonly onToggle: (item: SpaceItem) => void;
   readonly onNote: (noteId: string) => void;
+  readonly onProject: (projectId: string) => void;
   readonly onMove: (entry: DayEntry, minute: number) => void;
 }) {
   const hour = narrow ? HOUR_PX_NARROW : HOUR_PX;
@@ -341,6 +343,17 @@ export function DayTimeline({
                 onClick={() => onEdit(entry.item)}
               >
                 {entry.title}
+              </button>
+            ) : entry.type === 'project' ? (
+              <button
+                key={entry.key}
+                type="button"
+                dir="auto"
+                className="bsp-ms-any-i"
+                data-kind="project"
+                onClick={() => onProject(entry.project.id)}
+              >
+                {say(t, 'mySpace.kind.project', { name: entry.title })}
               </button>
             ) : null,
           )}
@@ -539,9 +552,10 @@ function Entry({
         <button
           type="button"
           className="bsp-ms-ev-go"
-          onClick={() =>
-            entry.type === 'item' ? onEdit(entry.item) : onNote(entry.reminder.noteId)
-          }
+          onClick={() => {
+            if (entry.type === 'item') onEdit(entry.item);
+            if (entry.type === 'reminder') onNote(entry.reminder.noteId);
+          }}
         >
           {words}
         </button>

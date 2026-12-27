@@ -2304,3 +2304,20 @@ the credits charged, `attachedAt` and a `failureReason` key.
 - Both: `workspaceId` and `ownerUserId`, foreign keys ON DELETE CASCADE; **RLS forced, matching
   `app.workspace_id` AND `app.user_id`** (`withWorkspacePerson`); the platform role holds **no
   privilege**; no audit event is written. Migration `20261225090000_my_space`.
+
+**Stage 2 (D-629).** Migration `20261227090000_my_space_projects_habits`, additive only.
+
+- **`personal_project`** — `name` (≤ 120, not blank), `goal` (≤ 500), `goalDate` (a day, no zone),
+  `colour` (the name of a token: purple, yellow, blue, green, red or grey).
+- **`personal_project_link`** — `projectId`, `name` (≤ 120, may be empty), `url` (`http` or `https`
+  only, ≤ 2048, by CHECK), `position`. Goes with its project.
+- **`personal_item.projectId`** — null, or a project; a task only (CHECK). The foreign key is on
+  (`workspaceId`, `ownerUserId`, `projectId`), so the database refuses another person's project and
+  another workspace's. ON DELETE SET NULL (`projectId`): the workspace and the owner stay.
+- **`personal_habit`** — `name` (≤ 120, not blank). **`personal_habit_day`** — one row is one day the
+  habit was done; the key is (`workspaceId`, `ownerUserId`, `habitId`, `localDate`). The table takes
+  any date; that only the last seven days can be marked is `PersonalHabitsService.mark`'s rule.
+- All four: the same foreign keys, forced RLS and `personal_owner` policy as above, no platform
+  privilege, no audit event.
+- **The layout's stored form.** `layout` keeps the version 1 form (three widgets), which the release
+  before stage 2 reads, and the whole version 2 layout under `v2` (`storedSpaceLayout`).

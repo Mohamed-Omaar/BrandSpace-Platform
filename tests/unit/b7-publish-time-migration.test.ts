@@ -60,7 +60,7 @@ describe('B1.0 + Option B — when a post goes out', () => {
   });
 
   it('comes directly after PR 6, and directly before PR E (then connectors A and B, then the AI apps migrations)', () => {
-    expect(EXPECTED_MIGRATIONS.slice(-25)).toEqual([
+    expect(EXPECTED_MIGRATIONS.slice(-26)).toEqual([
       '20261015092000_automation_run_execution_due_index',
       NAME,
       '20261020090000_group_b_fields',
@@ -101,6 +101,8 @@ describe('B1.0 + Option B — when a post goes out', () => {
       '20261205130000_colour_balance',
       // My Space (D-628): a person's own items and layout.
       '20261225090000_my_space',
+      // My Space, stage 2 (D-629): projects, links and habits.
+      '20261227090000_my_space_projects_habits',
     ]);
   });
 });

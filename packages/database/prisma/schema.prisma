@@ -337,6 +337,10 @@ model User {
   personalNoteReminders PersonalNoteReminder[]
   personalItems         PersonalItem[]
   personalSpaceLayouts  PersonalSpaceLayout[]
+  personalProjects      PersonalProject[]
+  personalProjectLinks  PersonalProjectLink[]
+  personalHabits        PersonalHabit[]
+  personalHabitDays     PersonalHabitDay[]
 
   @@index([status])
   @@map("user")
@@ -602,6 +606,10 @@ model Workspace {
   personalNoteReminders PersonalNoteReminder[]
   personalItems         PersonalItem[]
   personalSpaceLayouts  PersonalSpaceLayout[]
+  personalProjects      PersonalProject[]
+  personalProjectLinks  PersonalProjectLink[]
+  personalHabits        PersonalHabit[]
+  personalHabitDays     PersonalHabitDay[]
 
   @@index([status])
   @@index([ownerUserId])
@@ -6966,13 +6974,18 @@ model PersonalItem {
   durationMinutes Int?
   important       Boolean   @default(false)
   doneAt          DateTime? @db.Timestamptz(6)
+  /// Stage 2 (D-629): a task only (CHECK), and only the same person's project.
+  projectId       String?   @db.Uuid
   createdAt       DateTime  @default(now()) @db.Timestamptz(6)
   updatedAt       DateTime  @default(now()) @updatedAt @db.Timestamptz(6)
 
-  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "personal_item_workspace_fkey")
-  owner     User      @relation(fields: [ownerUserId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "personal_item_owner_fkey")
+  workspace Workspace        @relation(fields: [workspaceId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "personal_item_workspace_fkey")
+  owner     User             @relation(fields: [ownerUserId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "personal_item_owner_fkey")
+  /// The database clears `projectId` ALONE: ON DELETE SET NULL ("projectId").
+  project   PersonalProject? @relation(fields: [workspaceId, ownerUserId, projectId], references: [workspaceId, ownerUserId, id], onDelete: SetNull, onUpdate: NoAction, map: "personal_item_project_fkey")
 
   @@index([workspaceId, ownerUserId, localDate, startMinute], map: "personal_item_owner_day_idx")
+  @@index([workspaceId, ownerUserId, projectId], map: "personal_item_project_idx")
   @@index([ownerUserId], map: "personal_item_ownerUserId_idx")
   @@map("personal_item")
 }
@@ -6992,4 +7005,88 @@ model PersonalSpaceLayout {
   @@unique([workspaceId, ownerUserId], map: "personal_space_layout_workspaceId_ownerUserId_key")
   @@index([ownerUserId], map: "personal_space_layout_ownerUserId_idx")
   @@map("personal_space_layout")
+}
+
+// Stage 2 (D-629): projects with their links, and habits. The same privacy.
+
+model PersonalProject {
+  id          String    @id @default(uuid()) @db.Uuid
+  workspaceId String    @db.Uuid
+  ownerUserId String    @db.Uuid
+  /// CUSTOMER CONTENT, private to the owner. 1 to 120 characters, not blank.
+  name        String
+  /// CUSTOMER CONTENT, private to the owner. At most 500 characters.
+  goal        String    @default("")
+  /// The date typed, with no zone.
+  goalDate    DateTime? @db.Date
+  /// purple, yellow, blue, green, red or grey (CHECK); a design token, not a value.
+  colour      String    @default("purple")
+  createdAt   DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt   DateTime  @default(now()) @updatedAt @db.Timestamptz(6)
+
+  workspace Workspace             @relation(fields: [workspaceId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "personal_project_workspace_fkey")
+  owner     User                  @relation(fields: [ownerUserId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "personal_project_owner_fkey")
+  links     PersonalProjectLink[]
+  items     PersonalItem[]
+
+  @@unique([workspaceId, ownerUserId, id], map: "personal_project_workspaceId_ownerUserId_id_key")
+  @@index([ownerUserId], map: "personal_project_ownerUserId_idx")
+  @@map("personal_project")
+}
+
+model PersonalProjectLink {
+  id          String   @id @default(uuid()) @db.Uuid
+  workspaceId String   @db.Uuid
+  ownerUserId String   @db.Uuid
+  projectId   String   @db.Uuid
+  /// CUSTOMER CONTENT, private to the owner. At most 120 characters.
+  name        String   @default("")
+  /// CUSTOMER CONTENT, private to the owner. http or https only (CHECK).
+  url         String
+  position    Int
+  createdAt   DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt   DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+
+  workspace Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "personal_project_link_workspace_fkey")
+  owner     User            @relation(fields: [ownerUserId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "personal_project_link_owner_fkey")
+  project   PersonalProject @relation(fields: [workspaceId, ownerUserId, projectId], references: [workspaceId, ownerUserId, id], onDelete: Cascade, onUpdate: NoAction, map: "personal_project_link_project_fkey")
+
+  @@index([workspaceId, ownerUserId, projectId, position], map: "personal_project_link_order_idx")
+  @@index([ownerUserId], map: "personal_project_link_ownerUserId_idx")
+  @@map("personal_project_link")
+}
+
+model PersonalHabit {
+  id          String   @id @default(uuid()) @db.Uuid
+  workspaceId String   @db.Uuid
+  ownerUserId String   @db.Uuid
+  /// CUSTOMER CONTENT, private to the owner. 1 to 120 characters, not blank.
+  name        String
+  createdAt   DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt   DateTime @default(now()) @updatedAt @db.Timestamptz(6)
+
+  workspace Workspace          @relation(fields: [workspaceId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "personal_habit_workspace_fkey")
+  owner     User               @relation(fields: [ownerUserId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "personal_habit_owner_fkey")
+  days      PersonalHabitDay[]
+
+  @@unique([workspaceId, ownerUserId, id], map: "personal_habit_workspaceId_ownerUserId_id_key")
+  @@index([ownerUserId], map: "personal_habit_ownerUserId_idx")
+  @@map("personal_habit")
+}
+
+/// One row is one day the habit was done, on the person's own calendar.
+model PersonalHabitDay {
+  workspaceId String   @db.Uuid
+  ownerUserId String   @db.Uuid
+  habitId     String   @db.Uuid
+  localDate   DateTime @db.Date
+  createdAt   DateTime @default(now()) @db.Timestamptz(6)
+
+  workspace Workspace     @relation(fields: [workspaceId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "personal_habit_day_workspace_fkey")
+  owner     User          @relation(fields: [ownerUserId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "personal_habit_day_owner_fkey")
+  habit     PersonalHabit @relation(fields: [workspaceId, ownerUserId, habitId], references: [workspaceId, ownerUserId, id], onDelete: Cascade, onUpdate: NoAction, map: "personal_habit_day_habit_fkey")
+
+  @@id([workspaceId, ownerUserId, habitId, localDate], map: "personal_habit_day_pkey")
+  @@index([ownerUserId], map: "personal_habit_day_ownerUserId_idx")
+  @@map("personal_habit_day")
 }

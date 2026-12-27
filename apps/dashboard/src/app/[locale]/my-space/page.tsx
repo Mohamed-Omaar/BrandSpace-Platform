@@ -4,7 +4,7 @@ import { requireWorkspace } from '../../../server/customer-context';
 import { brandContextFor } from '../../../server/brand-context';
 import { inContentStudio } from '../../../server/content-context';
 import { inPersonalSpace } from '../../../server/personal-notes-context';
-import { mySpaceMonth, noteOf } from '../../../server/my-space';
+import { habitOf, mySpaceMonth, noteOf, projectOf } from '../../../server/my-space';
 import { translator } from '../../../i18n/messages';
 import { WorkspaceShell } from '../../../components/workspace-shell';
 import { MySpace } from './my-space';
@@ -15,6 +15,7 @@ export const dynamic = 'force-dynamic';
 /** Every word the page's client parts read. */
 const WORDS = [
   'common.close',
+  'common.cancel',
   'mySpace.subtitle',
   'mySpace.private',
   'mySpace.download',
@@ -26,6 +27,9 @@ const WORDS = [
   'mySpace.widget.name.day',
   'mySpace.widget.name.tasks',
   'mySpace.widget.name.notes',
+  'mySpace.widget.name.projects',
+  'mySpace.widget.name.habits',
+  'mySpace.widget.name.focus',
   'mySpace.widget.grip',
   'mySpace.widget.options',
   'mySpace.widget.placed',
@@ -56,6 +60,7 @@ const WORDS = [
   'mySpace.kind.task',
   'mySpace.kind.event',
   'mySpace.kind.reminder',
+  'mySpace.kind.project',
   'mySpace.post.planned',
   'mySpace.post.scheduled',
   'mySpace.post.published',
@@ -87,6 +92,52 @@ const WORDS = [
   'mySpace.item.delete',
   'mySpace.item.deleted',
   'mySpace.note.edit',
+  'mySpace.item.project',
+  'mySpace.item.noProject',
+  'mySpace.name',
+  'mySpace.nameNeeded',
+  'mySpace.projects.new',
+  'mySpace.projects.add',
+  'mySpace.projects.edit',
+  'mySpace.projects.empty',
+  'mySpace.projects.goal',
+  'mySpace.projects.goalDate',
+  'mySpace.projects.colour',
+  'mySpace.projects.by',
+  'mySpace.projects.links',
+  'mySpace.projects.tasks',
+  'mySpace.projects.deleted',
+  'mySpace.colour.purple',
+  'mySpace.colour.yellow',
+  'mySpace.colour.blue',
+  'mySpace.colour.green',
+  'mySpace.colour.red',
+  'mySpace.colour.grey',
+  'mySpace.links.title',
+  'mySpace.links.add',
+  'mySpace.links.url',
+  'mySpace.links.name',
+  'mySpace.links.bad',
+  'mySpace.links.up',
+  'mySpace.links.down',
+  'mySpace.links.edit',
+  'mySpace.links.delete',
+  'mySpace.links.placed',
+  'mySpace.links.deleted',
+  'mySpace.habits.new',
+  'mySpace.habits.add',
+  'mySpace.habits.edit',
+  'mySpace.habits.empty',
+  'mySpace.habits.streak',
+  'mySpace.habits.deleted',
+  'mySpace.focus.focus',
+  'mySpace.focus.break',
+  'mySpace.focus.start',
+  'mySpace.focus.pause',
+  'mySpace.focus.reset',
+  'mySpace.focus.minutes',
+  'mySpace.focus.over.focus',
+  'mySpace.focus.over.break',
   'mySpace.error.missing',
   'mySpace.error.invalid',
   'mySpace.error.past',
@@ -167,9 +218,11 @@ export default async function MySpacePage({
   );
   const [first, own, brandContext] = [
     await mySpaceMonth(locale, formatLocalTime(now, timezone).slice(0, 7)),
-    await inPersonalSpace(locale, async ({ notes, space }) => ({
+    await inPersonalSpace(locale, async ({ notes, space, projects, habits }) => ({
       notes: (await notes.list()).map(noteOf),
       layout: await space.layout(),
+      projects: (await projects.list()).map(projectOf),
+      habits: (await habits.list()).map(habitOf),
     })),
     await brandContextFor(workspace, '/my-space'),
   ];
@@ -193,6 +246,9 @@ export default async function MySpacePage({
         t={words}
         first={first}
         firstNotes={own.notes}
+        firstProjects={own.projects}
+        firstHabits={own.habits}
+        personId={customer.userId}
         savedLayout={own.layout}
         workspaceZone={timezone}
         serverNow={now.getTime()}

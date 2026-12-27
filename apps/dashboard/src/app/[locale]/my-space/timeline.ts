@@ -1,5 +1,5 @@
 import { splitLocal } from './days';
-import type { SpaceItem, SpacePost, SpaceReminder } from './types';
+import type { SpaceItem, SpacePost, SpaceProject, SpaceReminder } from './types';
 
 /**
  * MY SPACE (D-628) — ONE DAY OF THE TIMELINE, as data. Pure: the caller says
@@ -25,6 +25,8 @@ export type DayEntry = {
 } & (
   | { readonly type: 'item'; readonly item: SpaceItem }
   | { readonly type: 'reminder'; readonly reminder: SpaceReminder }
+  /** The day a project is to be reached by (D-629): any time that day. */
+  | { readonly type: 'project'; readonly project: SpaceProject }
   | {
       readonly type: 'post';
       readonly post: SpacePost;
@@ -40,6 +42,7 @@ export function dayEntries(
     readonly items: readonly SpaceItem[];
     readonly reminders: readonly SpaceReminder[];
     readonly posts: readonly SpacePost[];
+    readonly projects: readonly SpaceProject[];
   },
   localOf: (at: string) => string,
 ): DayEntry[] {
@@ -79,6 +82,17 @@ export function dayEntries(
       minutes: 0,
       post,
       workspaceTime: text === post.workspaceTime ? null : post.workspaceTime,
+    });
+  }
+  for (const project of data.projects) {
+    if (project.goalDate !== day) continue;
+    entries.push({
+      type: 'project',
+      key: `project-${project.id}`,
+      title: project.name,
+      minute: null,
+      minutes: 0,
+      project,
     });
   }
   return entries.sort(
@@ -140,5 +154,6 @@ export function busyDays(
     ...data.items.flatMap((item) => (item.date ? [item.date] : [])),
     ...data.reminders.map((reminder) => localOf(reminder.at).slice(0, 10)),
     ...data.posts.map((post) => localOf(post.at).slice(0, 10)),
+    ...data.projects.flatMap((project) => (project.goalDate ? [project.goalDate] : [])),
   ]);
 }

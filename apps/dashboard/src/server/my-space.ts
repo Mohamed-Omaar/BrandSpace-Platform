@@ -1,12 +1,19 @@
 import 'server-only';
 import { formatLocalTime, instantForIntent } from '@brandspace/content';
-import type { PersonalItemView, PersonalNoteView } from '@brandspace/collaboration';
 import type {
+  PersonalHabitView,
+  PersonalItemView,
+  PersonalNoteView,
+  PersonalProjectView,
+} from '@brandspace/collaboration';
+import type {
+  SpaceHabit,
   SpaceItem,
   SpaceMonth,
   SpaceNote,
   SpacePost,
   SpacePostState,
+  SpaceProject,
 } from '../app/[locale]/my-space/types';
 import { shiftDay } from '../app/[locale]/my-space/days';
 import { holdsPermission } from './customer-context';
@@ -46,9 +53,20 @@ export function itemOf(view: PersonalItemView): SpaceItem {
     durationMinutes: view.durationMinutes,
     important: view.important,
     doneAt: view.doneAt?.toISOString() ?? null,
+    projectId: view.projectId,
     createdAt: view.createdAt.toISOString(),
   };
 }
+
+export const projectOf = (view: PersonalProjectView): SpaceProject => ({
+  ...view,
+  createdAt: view.createdAt.toISOString(),
+});
+
+export const habitOf = (view: PersonalHabitView): SpaceHabit => ({
+  ...view,
+  createdAt: view.createdAt.toISOString(),
+});
 
 /** A note for the list: its first words only, never the whole text. */
 export function noteOf(view: PersonalNoteView): SpaceNote {

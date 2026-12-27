@@ -1026,7 +1026,7 @@ take it on trust.
 
 | `/[locale]/settings/data` | **Data controls.** The demo has no data-controls screen — not in `app-1.js`'s navigation, not in `meta`, not in `page()`'s router. It is a settings page listing controls that already live elsewhere, and stating plainly which self-serve controls do not exist | `packages/ui`'s `SettingsSplit`, `Card`, `SectionHeader`, `StatusBadge` and ghost `buttonStyle` links — the SAME composition every other Settings section uses, so it reads as one of them. Nothing new was drawn | D-273 |
 | `/[locale]/notes` | **Notes across the product.** The demo has no notes or conversation route — its approvals, content and campaign placeholders carry no discussion, and there is no inbox of any kind to port | The IDENTICAL composition `/[locale]/notifications` uses — `Card`, `SectionHeader`, `StateMessage`, `StatusBadge`, the same list rows and the same inline-start border plus a worded badge for unread (never colour alone) — so the two inboxes are one design. Each row links back to the subject screen where the existing notes panel lives. Nothing new was drawn | D-276 |
-| `/[locale]/my-space` | **My Space.** The prototype has no personal page | The platform's own cards, segments, menus, dialogs, fields and toasts, in two new arrangements: a grid of widgets and one day drawn across (§6.3.91) | D-628 |
+| `/[locale]/my-space` | **My Space.** The prototype has no personal page | The platform's own cards, segments, menus, dialogs, fields and toasts, in two new arrangements: a grid of widgets and one day drawn across (§6.3.91) | D-628, D-629 |
 
 | `/[locale]/publishing` | **Publishing — Queue, Published, Failed, Accounts.** The demo has no publishing screen; its closest route is `simpleFeaturePage`. The owner's final IA (D-277 §33) makes publishing one customer concept instead of a technical Integrations page | The `LinkTabs` strip (the existing `Tabs` visual treatment, as URL navigation), `Card`, `SectionHeader`, `StateMessage`, `StatusBadge` and `buttonStyle` actions, with the SAME list rows `/notifications` and `/notes` use. Nothing new was drawn | D-277 |
 
@@ -2832,5 +2832,17 @@ HTML is a reference for behaviour only; none of its code, colours or fonts is us
   column. **Dark mode** comes from the tokens.
 - **New icons:** a rail glyph for the page, a grip and a star.
 
-Tests: `tests/e2e/my-space.spec.ts` (geometry, mouse, finger, keyboard, English and Arabic, axe) and
-the shared route sweeps.
+**Stage 2 (owner, 2026-12-27, D-629)** — three more widgets, from the same parts:
+
+- **Projects:** folders on a tint of their own colour, always a token (purple, yellow, info, success
+  and danger tints, and the sunken surface), with `FolderIcon` and a thin progress line that the words
+  "Tasks done: 1 of 2" also say. One opens in the platform's `Dialog`; its form's colours are radio
+  buttons with their names. Links are reordered with up and down buttons, not by dragging. What is
+  deleted inside the open dialog is undone inside it, where the keyboard can reach.
+- **Habits:** seven day buttons in a row, today outlined in purple, a marked one filled with a check.
+- **Focus timer:** the time in the largest figures of the existing scale, and two buttons.
+- **On the day:** a project's goal date is an any-time chip on the neutral sunken surface, which says
+  "Project goal" in words.
+
+Tests: `tests/e2e/my-space.spec.ts` (geometry, mouse, finger, keyboard, English and Arabic, axe),
+`tests/e2e/my-space-projects.spec.ts` (stage 2) and the shared route sweeps.

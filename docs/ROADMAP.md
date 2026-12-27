@@ -1042,8 +1042,10 @@ vendor and its credentials.
 
 - **Stage 1 (approved 2026-12-25):** the private page: movable widgets, the day timeline, the
   checklist, and My notes.
-- **Later, each needing its own approval:** projects, habits, focus timer, repeating reminders,
-  project images, alerts for tasks and events, free-text quick add.
+- **Stage 2 (approved 2026-12-27, D-629):** projects with links and tasks, habits with streaks, and a
+  focus timer.
+- **Later, each needing its own approval:** repeating reminders, project images, alerts for tasks and
+  events, free-text quick add.
 
 ## Future Expansion (post-launch, unordered)
 

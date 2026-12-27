@@ -9,6 +9,8 @@ export interface SpaceItem {
   readonly durationMinutes: number | null;
   readonly important: boolean;
   readonly doneAt: string | null;
+  /** The project a task belongs to (D-629), or null. Never set on an event. */
+  readonly projectId: string | null;
   readonly createdAt: string;
 }
 
@@ -66,6 +68,43 @@ export interface SpaceItemInput {
   readonly startMinute: number | null;
   readonly durationMinutes: number | null;
   readonly important: boolean;
+  readonly projectId: string | null;
+}
+
+export const PROJECT_COLOURS = ['purple', 'yellow', 'blue', 'green', 'red', 'grey'] as const;
+export type SpaceProjectColour = (typeof PROJECT_COLOURS)[number];
+
+export interface SpaceLink {
+  readonly id: string;
+  /** Empty when the person gave none. */
+  readonly name: string;
+  readonly url: string;
+}
+
+/** What the project form sends. */
+export interface SpaceProjectInput {
+  readonly name: string;
+  readonly goal: string;
+  /** `YYYY-MM-DD`, or null. */
+  readonly goalDate: string | null;
+  readonly colour: SpaceProjectColour;
+}
+
+export interface SpaceProject extends SpaceProjectInput {
+  readonly id: string;
+  readonly links: readonly SpaceLink[];
+  readonly createdAt: string;
+}
+
+export interface SpaceHabit {
+  readonly id: string;
+  readonly name: string;
+  /** The first day `days` covers. */
+  readonly since: string;
+  readonly days: readonly string[];
+  /** How many days in a row end on the day before `since`. */
+  readonly before: number;
+  readonly createdAt: string;
 }
 
 export type SpaceFailure = 'missing' | 'invalid' | 'past' | 'moved' | 'failed';
