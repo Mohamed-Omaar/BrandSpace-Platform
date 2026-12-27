@@ -408,7 +408,7 @@ export default defineConfig({
     {
       name: 'chromium-desktop',
       testIgnore: [
-        /(admin-console|plans-entitlements|secrets-pagination|customer-app|brand-brain-visual|brand-brain|brand-context|design-system|demo-reference|assets|content-studio|content-calendar|approvals|viewer-read-only|social-publishing|analytics-copilot|phase8-journey|phase8-creative-adaptation|phase8-flow|phase10-platform|production-email|phase4-security-settings|owner-simple-mode|look-and-feel)\.(spec|screenshots\.spec)\.ts/,
+        /(admin-console|plans-entitlements|secrets-pagination|customer-app|brand-brain-visual|brand-brain|brand-context|design-system|demo-reference|assets|content-studio|content-calendar|approvals|viewer-read-only|social-publishing|analytics-copilot|phase8-journey|phase8-creative-adaptation|phase8-flow|phase10-platform|production-email|phase4-security-settings|owner-simple-mode|look-and-feel|pr-d-rail-persists)\.(spec|screenshots\.spec)\.ts/,
         // EVERY capture run, not a list of them: a screenshots spec writes
         // files for review and belongs only to `visual-review` (F-33). The
         // Phase 6 set ran here because its name was not on the list above.
@@ -425,7 +425,7 @@ export default defineConfig({
     {
       name: 'chromium-mobile',
       testIgnore: [
-        /(admin-console|plans-entitlements|secrets-pagination|customer-app|brand-brain-visual|brand-brain|brand-context|design-system|demo-reference|assets|content-studio|content-calendar|approvals|viewer-read-only|social-publishing|analytics-copilot|phase8-journey|phase8-creative-adaptation|phase8-flow|phase10-platform|production-email|phase4-security-settings|owner-simple-mode|look-and-feel)\.(spec|screenshots\.spec)\.ts/,
+        /(admin-console|plans-entitlements|secrets-pagination|customer-app|brand-brain-visual|brand-brain|brand-context|design-system|demo-reference|assets|content-studio|content-calendar|approvals|viewer-read-only|social-publishing|analytics-copilot|phase8-journey|phase8-creative-adaptation|phase8-flow|phase10-platform|production-email|phase4-security-settings|owner-simple-mode|look-and-feel|pr-d-rail-persists)\.(spec|screenshots\.spec)\.ts/,
         // EVERY capture run, not a list of them: a screenshots spec writes
         // files for review and belongs only to `visual-review` (F-33). The
         // Phase 6 set ran here because its name was not on the list above.
@@ -435,6 +435,21 @@ export default defineConfig({
         /calendar-mouse\.spec\.ts$/,
       ],
       use: { ...devices['Pixel 5'], launchOptions },
+    },
+    {
+      /*
+       * THE RAIL'S 20 ms (owner, 2026-12-27). This spec measures milliseconds,
+       * so it runs with nothing beside it: in CI it is a shard of its own. It
+       * is a desktop test; on the phone project it only ever skipped itself.
+       */
+      name: 'rail-timing',
+      testMatch: /pr-d-rail-persists\.spec\.ts$/,
+      fullyParallel: false,
+      use: {
+        ...devices['Desktop Chrome'],
+        viewport: { width: 1280, height: 800 },
+        launchOptions,
+      },
     },
     {
       name: 'admin-console',

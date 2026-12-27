@@ -927,12 +927,13 @@ workers, sharding, reporter and test selection did not change.
 - **Test names in the CI log.** The CI reporters are `dot`, `list`, `html` and `json`; `list` was
   added so a run cancelled before its summary still names each test, its status and its duration.
 
-- **Two E2E shards (D-455), then four (D-593).** The Playwright job runs as four shards, each with
+- **Two E2E shards (D-455), then four (D-593), then five.** The Playwright job runs as five shards, each with
   its own database and seed; the check named "Playwright E2E (RTL/LTR + accessibility)" is an
   aggregate that passes only when every shard passes. `chromium-desktop` is split in half with
   Playwright's own `--shard` (shards 1 and 2); shard 3 is `admin-console`, `owner-simple-mode`,
   `assets` and `brand-brain-visual`; shard 4 is the old shard 2 exactly, because its serial projects
-  share the seeded workspace and are proven safe together. A coverage step fails a shard if the four lists
+  share the seeded workspace and are proven safe together; shard 5 is `rail-timing`, one spec that
+  measures milliseconds and so runs with nothing beside it (owner, 2026-12-27). A coverage step fails a shard if the five lists
   stop covering the whole suite exactly once — a new project must be added to one of them. A project
   that depends on another runs in that project's shard (`phase8-flow` after `brand-brain`, D-457).
 
@@ -951,7 +952,7 @@ workers, sharding, reporter and test selection did not change.
 
 **Tracked for the final review:**
 
-- The type-checking cost of the `tests` package, and whether four E2E shards stay enough as the suite
+- The type-checking cost of the `tests` package, and whether five E2E shards stay enough as the suite
   grows. Raising a ceiling again is not the answer to a suite that keeps growing.
 - **`phase8-flow` step 14 should create its own learning candidate.** It now passes only after the
   `brand-brain` project has written knowledge into the shared workspace (declared as a dependency,
