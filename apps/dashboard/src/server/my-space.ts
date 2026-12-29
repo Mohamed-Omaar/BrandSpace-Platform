@@ -5,6 +5,7 @@ import type {
   PersonalItemView,
   PersonalNoteView,
   PersonalProjectView,
+  PersonalReminderEntry,
 } from '@brandspace/collaboration';
 import type {
   SpaceHabit,
@@ -14,6 +15,7 @@ import type {
   SpacePost,
   SpacePostState,
   SpaceProject,
+  SpaceReminder,
 } from '../app/[locale]/my-space/types';
 import { shiftDay } from '../app/[locale]/my-space/days';
 import { holdsPermission } from './customer-context';
@@ -68,6 +70,11 @@ export const habitOf = (view: PersonalHabitView): SpaceHabit => ({
   createdAt: view.createdAt.toISOString(),
 });
 
+export const reminderOf = ({ remindAt, ...entry }: PersonalReminderEntry): SpaceReminder => ({
+  ...entry,
+  at: remindAt.toISOString(),
+});
+
 /** A note for the list: its first words only, never the whole text. */
 export function noteOf(view: PersonalNoteView): SpaceNote {
   const lines = view.body.split('\n');
@@ -99,13 +106,7 @@ export async function mySpaceMonth(locale: string, month: string): Promise<Space
     session,
     own: {
       items: (await space.items({ from, to })).map(itemOf),
-      reminders: (await notes.remindersBetween(start, end)).map((entry) => ({
-        noteId: entry.noteId,
-        title: entry.title,
-        at: entry.remindAt.toISOString(),
-        timeZone: entry.timeZone,
-        state: entry.state,
-      })),
+      reminders: (await notes.remindersBetween(start, end)).map(reminderOf),
     },
   }));
 

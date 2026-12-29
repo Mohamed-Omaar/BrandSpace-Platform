@@ -562,13 +562,22 @@ describe('the saved layout', () => {
     expect(await as(author, ({ space }) => space.layout())).toEqual(hidden);
 
     // Stage 1 saves over it, as during a deploy: its three are kept, with ours below.
-    const { v2: _v2, ...first } = stored;
+    const { v2: _v2, v3: _v3, ...first } = stored;
     await as(author, ({ db }) =>
       db.personalSpaceLayout.updateMany({ data: { layout: first as never } }),
     );
     const read = await as(author, ({ space }) => space.layout());
-    expect(read).toMatchObject({ version: 2, hidden: ['notes'] });
-    expect(read!.wide).toHaveLength(6);
+    expect(read).toMatchObject({ version: 3, hidden: ['notes'] });
+    expect(read!.wide).toHaveLength(8);
+
+    // Stage 2 saves over it (D-631): its six as it left them, Today and Reminders below.
+    const { v3: _whole, ...second } = stored;
+    await as(author, ({ db }) =>
+      db.personalSpaceLayout.updateMany({ data: { layout: second as never } }),
+    );
+    const upgraded = await as(author, ({ space }) => space.layout());
+    expect(upgraded!.hidden).toEqual(hidden.hidden);
+    expect(upgraded!.wide).toHaveLength(8);
 
     // A page still open from stage 1 saves its form: the newer ones stay as they were.
     await as(author, ({ space }) => space.saveLayout(hidden));

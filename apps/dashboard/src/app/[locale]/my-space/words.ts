@@ -7,7 +7,7 @@ export type Words = Readonly<Record<string, string>>;
 /** A message with its `{names}` filled in. */
 export function say(t: Words, key: string, values: Record<string, string | number> = {}): string {
   return Object.entries(values).reduce(
-    (text, [name, value]) => text.replace(`{${name}}`, String(value)),
+    (text, [name, value]) => text.replace(`{${name}}`, () => String(value)),
     t[key] ?? '',
   );
 }

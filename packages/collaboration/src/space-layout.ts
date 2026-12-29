@@ -9,7 +9,19 @@
 
 /** Stage 1's three: all that version 1 of the layout, and the release that reads it, know. */
 const FIRST_WIDGETS = ['day', 'tasks', 'notes'] as const;
-export const SPACE_WIDGETS = [...FIRST_WIDGETS, 'projects', 'habits', 'focus'] as const;
+/** Stage 2's six (D-629): all that version 2 knows. */
+const SECOND_WIDGETS = [...FIRST_WIDGETS, 'projects', 'habits', 'focus'] as const;
+/** Every widget, in the order the page's menu lists them. */
+export const SPACE_WIDGETS = [
+  'today',
+  'day',
+  'tasks',
+  'reminders',
+  'projects',
+  'notes',
+  'habits',
+  'focus',
+] as const;
 export type SpaceWidgetId = (typeof SPACE_WIDGETS)[number];
 
 /** The grid's widths, and how many columns each has. */
@@ -27,7 +39,7 @@ export interface SpaceBox {
 }
 
 export interface SpaceLayout {
-  readonly version: 2;
+  readonly version: 3;
   readonly hidden: readonly SpaceWidgetId[];
   readonly wide: readonly SpaceBox[];
   readonly medium: readonly SpaceBox[];
@@ -36,9 +48,11 @@ export interface SpaceLayout {
 
 /** The smallest a widget may be, [columns, rows]; a one-column grid has one column. */
 export const SPACE_MIN_SIZE: Readonly<Record<SpaceWidgetId, readonly [number, number]>> = {
+  today: [4, 5],
   day: [4, 6],
   tasks: [3, 5],
   notes: [3, 5],
+  reminders: [3, 5],
   projects: [3, 5],
   habits: [3, 5],
   focus: [3, 5],
@@ -46,31 +60,37 @@ export const SPACE_MIN_SIZE: Readonly<Record<SpaceWidgetId, readonly [number, nu
 export const SPACE_MAX_ROWS = 24;
 
 export const DEFAULT_SPACE_LAYOUT: SpaceLayout = {
-  version: 2,
+  version: 3,
   hidden: [],
   wide: [
-    { id: 'day', x: 0, y: 0, w: 12, h: 8 },
-    { id: 'tasks', x: 0, y: 8, w: 5, h: 9 },
-    { id: 'notes', x: 5, y: 8, w: 7, h: 9 },
-    { id: 'projects', x: 0, y: 17, w: 5, h: 8 },
-    { id: 'habits', x: 5, y: 17, w: 4, h: 8 },
-    { id: 'focus', x: 9, y: 17, w: 3, h: 8 },
+    { id: 'today', x: 0, y: 0, w: 8, h: 5 },
+    { id: 'tasks', x: 8, y: 0, w: 4, h: 10 },
+    { id: 'day', x: 0, y: 5, w: 8, h: 8 },
+    { id: 'reminders', x: 8, y: 10, w: 4, h: 9 },
+    { id: 'projects', x: 0, y: 13, w: 8, h: 6 },
+    { id: 'habits', x: 0, y: 19, w: 4, h: 8 },
+    { id: 'focus', x: 4, y: 19, w: 3, h: 8 },
+    { id: 'notes', x: 7, y: 19, w: 5, h: 8 },
   ],
   medium: [
-    { id: 'day', x: 0, y: 0, w: 6, h: 8 },
-    { id: 'tasks', x: 0, y: 8, w: 3, h: 9 },
-    { id: 'notes', x: 3, y: 8, w: 3, h: 9 },
-    { id: 'projects', x: 0, y: 17, w: 6, h: 7 },
-    { id: 'habits', x: 0, y: 24, w: 3, h: 8 },
-    { id: 'focus', x: 3, y: 24, w: 3, h: 8 },
+    { id: 'today', x: 0, y: 0, w: 6, h: 5 },
+    { id: 'day', x: 0, y: 5, w: 6, h: 8 },
+    { id: 'tasks', x: 0, y: 13, w: 3, h: 9 },
+    { id: 'reminders', x: 3, y: 13, w: 3, h: 9 },
+    { id: 'projects', x: 0, y: 22, w: 6, h: 8 },
+    { id: 'notes', x: 0, y: 30, w: 3, h: 8 },
+    { id: 'habits', x: 3, y: 30, w: 3, h: 8 },
+    { id: 'focus', x: 0, y: 38, w: 3, h: 7 },
   ],
   narrow: [
-    { id: 'day', x: 0, y: 0, w: 1, h: 9 },
-    { id: 'tasks', x: 0, y: 9, w: 1, h: 9 },
-    { id: 'notes', x: 0, y: 18, w: 1, h: 9 },
-    { id: 'projects', x: 0, y: 27, w: 1, h: 9 },
-    { id: 'habits', x: 0, y: 36, w: 1, h: 8 },
-    { id: 'focus', x: 0, y: 44, w: 1, h: 6 },
+    { id: 'today', x: 0, y: 0, w: 1, h: 7 },
+    { id: 'day', x: 0, y: 7, w: 1, h: 9 },
+    { id: 'tasks', x: 0, y: 16, w: 1, h: 9 },
+    { id: 'reminders', x: 0, y: 25, w: 1, h: 8 },
+    { id: 'projects', x: 0, y: 33, w: 1, h: 9 },
+    { id: 'notes', x: 0, y: 42, w: 1, h: 9 },
+    { id: 'habits', x: 0, y: 51, w: 1, h: 8 },
+    { id: 'focus', x: 0, y: 59, w: 1, h: 6 },
   ],
 };
 
@@ -110,7 +130,7 @@ function parseBoxes(
   return boxes;
 }
 
-/** What both versions hold, for the widgets each knows. */
+/** What every version holds, for the widgets each knows. */
 type Arrangement = Omit<SpaceLayout, 'version'>;
 
 function parseArrangement(
@@ -126,25 +146,30 @@ function parseArrangement(
   return wide && medium && narrow ? { hidden, wide, medium, narrow } : null;
 }
 
-const isFirst = (id: SpaceWidgetId): boolean => (FIRST_WIDGETS as readonly string[]).includes(id);
+const only = (known: readonly SpaceWidgetId[]) => (id: SpaceWidgetId) => known.includes(id);
 
 /**
- * VERSION 1 BECOMES VERSION 2 (D-629): its places, sizes and hidden widgets
- * stay exactly as they are, and the newer widgets go below them all, as they
- * were in `last` or as the default draws them.
+ * AN EARLIER VERSION BECOMES THIS ONE (D-629, D-631): its places, sizes and
+ * hidden widgets stay exactly as they are, and the widgets it did not know go
+ * below them all, as they were in `last` or as the default draws them.
  */
-function upgrade(first: Arrangement, last: SpaceLayout | null): SpaceLayout {
+function upgrade(
+  older: Arrangement,
+  known: readonly SpaceWidgetId[],
+  last: SpaceLayout | null,
+): SpaceLayout {
   const newer = last ?? DEFAULT_SPACE_LAYOUT;
+  const isKnown = only(known);
   const under = (width: SpaceWidth): SpaceBox[] => {
-    const added = newer[width].filter((box) => !isFirst(box.id));
-    const bottom = Math.max(...first[width].map((box) => box.y + box.h));
+    const added = newer[width].filter((box) => !isKnown(box.id));
+    const bottom = Math.max(...older[width].map((box) => box.y + box.h));
     // Closed up first, so that hidden or far-off ones cannot run past the limit.
     const closed = pack(added, [], width);
-    return [...first[width], ...closed.map((box) => ({ ...box, y: bottom + box.y }))];
+    return [...older[width], ...closed.map((box) => ({ ...box, y: bottom + box.y }))];
   };
   return {
-    version: 2,
-    hidden: [...first.hidden, ...newer.hidden.filter((id) => !isFirst(id))],
+    version: 3,
+    hidden: [...older.hidden, ...newer.hidden.filter((id) => !isKnown(id))],
     wide: under('wide'),
     medium: under('medium'),
     narrow: under('narrow'),
@@ -161,39 +186,52 @@ export function parseSpaceLayout(
   last: SpaceLayout | null = null,
 ): SpaceLayout | null {
   if (!isRecord(value)) return null;
-  if (value['version'] === 2) {
+  if (value['version'] === 3) {
     const all = parseArrangement(value, SPACE_WIDGETS);
-    return all && { version: 2, ...all };
+    return all && { version: 3, ...all };
+  }
+  if (value['version'] === 2) {
+    const six = parseArrangement(value, SECOND_WIDGETS);
+    return six && upgrade(six, SECOND_WIDGETS, last);
   }
   if (value['version'] !== 1) return null;
-  // Saved by this release: the whole layout stands beside the first form.
-  const whole = isRecord(value['v2']) ? parseSpaceLayout(value['v2']) : null;
-  if (whole) return whole;
+  // A stored row holds the later forms beside the first; the latest that reads wins.
+  for (const form of ['v3', 'v2']) {
+    const later = isRecord(value[form]) ? parseSpaceLayout(value[form], last) : null;
+    if (later) return later;
+  }
   const first = parseArrangement(value, FIRST_WIDGETS);
-  return first && upgrade(first, last);
+  return first && upgrade(first, FIRST_WIDGETS, last);
 }
 
 /**
- * WHAT IS STORED (D-629): the first form, which the release before this one
- * still reads during a deploy or after a rollback, and the whole layout in
- * `v2`, which that release does not look at. If it saves over them, `v2` goes
- * and the layout is upgraded again: the first three widgets as it left them.
+ * WHAT IS STORED (D-629, D-631): the forms the earlier releases read, during a
+ * deploy or after a rollback, and the whole layout in `v3`, which they do not
+ * look at. Stage 2 reads `v2`, stage 1 the first form. If either saves over
+ * them, `v3` goes and the layout is upgraded again: the widgets that release
+ * knows as it left them, the others below.
  */
 export function storedSpaceLayout(layout: SpaceLayout): Record<string, unknown> {
-  // Closed up, hidden ones too: version 1 refuses a place lower than three can reach.
-  const three = (width: SpaceWidth) =>
-    pack(
-      layout[width].filter((box) => isFirst(box.id)),
-      [],
-      width,
-    );
+  const part = (known: readonly SpaceWidgetId[]): Arrangement => {
+    // Closed up, hidden ones too: a version refuses a place lower than its own widgets reach.
+    const boxes = (width: SpaceWidth) =>
+      pack(
+        layout[width].filter((box) => only(known)(box.id)),
+        [],
+        width,
+      );
+    return {
+      hidden: layout.hidden.filter(only(known)),
+      wide: boxes('wide'),
+      medium: boxes('medium'),
+      narrow: boxes('narrow'),
+    };
+  };
   return {
     version: 1,
-    hidden: layout.hidden.filter(isFirst),
-    wide: three('wide'),
-    medium: three('medium'),
-    narrow: three('narrow'),
-    v2: layout,
+    ...part(FIRST_WIDGETS),
+    v2: { version: 2, ...part(SECOND_WIDGETS) },
+    v3: layout,
   };
 }
 

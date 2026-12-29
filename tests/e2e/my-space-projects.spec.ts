@@ -427,7 +427,7 @@ for (const locale of ['en', 'ar'] as const) {
       const boxes = await page
         .locator('[data-widget]')
         .evaluateAll((all) => all.map((el) => el.getAttribute('data-box') ?? ''));
-      expect(boxes).toHaveLength(6);
+      expect(boxes).toHaveLength(8);
       expect(boxes.every((box) => /^0,\d+,1,\d+$/.test(box))).toBe(true);
     }
   });
@@ -452,7 +452,7 @@ test('a layout saved by stage 1 keeps its places, and the new widgets stand belo
   await expect(widget(page, 'tasks')).toHaveAttribute('data-box', '7,0,5,9');
   await expect(widget(page, 'day')).toHaveAttribute('data-box', '0,9,12,8');
   await expect(widget(page, 'notes')).toHaveCount(0);
-  for (const id of ['projects', 'habits', 'focus']) {
+  for (const id of ['today', 'reminders', 'projects', 'habits', 'focus']) {
     const at = (await widget(page, id).getAttribute('data-box')) ?? '';
     expect(Number(at.split(',')[1]), id).toBeGreaterThanOrEqual(17);
   }

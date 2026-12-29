@@ -114,21 +114,21 @@ for (const locale of ['en', 'ar'] as const) {
     await open(page, locale);
     await expect(page.getByTestId('nav-my-space').first()).toHaveAttribute('aria-current', 'page');
 
-    // The day across, the checklist at the start edge, the notes beside it.
+    // Today at the start edge with the day under it, the checklist beside them.
+    const today = await settled(widget(page, 'today'));
     const day = await settled(widget(page, 'day'));
     const tasks = await settled(widget(page, 'tasks'));
-    const notes = await settled(widget(page, 'notes'));
-    expect(tasks.y).toBeGreaterThan(day.y + day.height);
-    expect(Math.abs(tasks.y - notes.y)).toBeLessThan(1);
-    if (locale === 'ar') expect(tasks.x).toBeGreaterThan(notes.x + notes.width);
-    else expect(notes.x).toBeGreaterThan(tasks.x + tasks.width);
+    expect(day.y).toBeGreaterThan(today.y + today.height);
+    expect(Math.abs(tasks.y - today.y)).toBeLessThan(1);
+    if (locale === 'ar') expect(today.x).toBeGreaterThan(tasks.x + tasks.width);
+    else expect(tasks.x).toBeGreaterThan(today.x + today.width);
 
     // Mouse: the notes, by their grip, to the top.
     await page.getByTestId('my-space-grip-notes').scrollIntoViewIfNeeded();
     const from = await boxOf(widget(page, 'notes'));
-    const top = await boxOf(widget(page, 'day'));
+    const top = await boxOf(widget(page, 'today'));
     await drag(page, page.getByTestId('my-space-grip-notes'), 0, top.y - from.y);
-    await expect(widget(page, 'notes')).toHaveAttribute('data-box', '5,0,7,9');
+    await expect(widget(page, 'notes')).toHaveAttribute('data-box', '7,0,5,8');
     // Mouse: resize from the corner, two columns narrower and one row shorter.
     await page.getByTestId('my-space-corner-notes').scrollIntoViewIfNeeded();
     const grid = await boxOf(page.getByTestId('my-space-grid'));
@@ -139,16 +139,16 @@ for (const locale of ['en', 'ar'] as const) {
       (locale === 'ar' ? 2 : -2) * column,
       -54,
     );
-    await expect(widget(page, 'notes')).toHaveAttribute('data-box', '5,0,5,8');
+    await expect(widget(page, 'notes')).toHaveAttribute('data-box', '7,0,3,7');
 
     // Keyboard: the arrow that points at the start edge, in either direction.
     const grip = page.getByTestId('my-space-grip-notes');
     await grip.focus();
     await page.keyboard.press(locale === 'ar' ? 'ArrowRight' : 'ArrowLeft');
-    await expect(widget(page, 'notes')).toHaveAttribute('data-box', '4,0,5,8');
+    await expect(widget(page, 'notes')).toHaveAttribute('data-box', '6,0,3,7');
     await expect(page.getByTestId('my-space-placed')).not.toHaveText('');
     await page.keyboard.press(locale === 'ar' ? 'Shift+ArrowLeft' : 'Shift+ArrowRight');
-    await expect(widget(page, 'notes')).toHaveAttribute('data-box', '4,0,6,8');
+    await expect(widget(page, 'notes')).toHaveAttribute('data-box', '6,0,4,7');
     await expect(grip).toBeFocused();
 
     // Escape puts a drag back.
@@ -157,14 +157,14 @@ for (const locale of ['en', 'ar'] as const) {
     await page.mouse.move(400, 500, { steps: 6 });
     await page.keyboard.press('Escape');
     await page.mouse.up();
-    await expect(widget(page, 'notes')).toHaveAttribute('data-box', '4,0,6,8');
+    await expect(widget(page, 'notes')).toHaveAttribute('data-box', '6,0,4,7');
 
-    await layoutSaved(page, 'notes', '4,0,6,8');
+    await layoutSaved(page, 'notes', '6,0,4,7');
 
     // The menu: one press at a time, and hide.
     await page.getByTestId('my-space-options-notes').click();
     await page.getByTestId('my-space-notes-taller').click();
-    await expect(widget(page, 'notes')).toHaveAttribute('data-box', '4,0,6,9');
+    await expect(widget(page, 'notes')).toHaveAttribute('data-box', '6,0,4,8');
     if ((await page.getByTestId('my-space-notes-hide').count()) === 0) {
       await page.getByTestId('my-space-options-notes').click();
     }
@@ -179,12 +179,12 @@ for (const locale of ['en', 'ar'] as const) {
     // Shown again where it was; then the original arrangement.
     await page.getByTestId('my-space-widgets').click();
     await page.getByTestId('my-space-show-notes').click();
-    await expect(widget(page, 'notes')).toHaveAttribute('data-box', '4,0,6,9');
+    await expect(widget(page, 'notes')).toHaveAttribute('data-box', '6,0,4,8');
     if ((await page.getByTestId('my-space-reset').count()) === 0) {
       await page.getByTestId('my-space-widgets').click();
     }
     await page.getByTestId('my-space-reset').click();
-    await expect(widget(page, 'day')).toHaveAttribute('data-box', /^0,0,12,/);
+    await expect(widget(page, 'today')).toHaveAttribute('data-box', '0,0,8,5');
   });
 
   test(`${locale}: the day, in the person's own time, dragged and undone`, async ({
@@ -416,9 +416,9 @@ test('a phone: one column, and a finger moves widgets and times', async ({ page,
   await touch.moveTo(swipe.x, swipe.y - 90);
   await expect(widget(page, 'tasks')).not.toHaveAttribute('data-live', /.+/);
   await touch.end();
-  await expect(widget(page, 'tasks')).toHaveAttribute('data-box', /^0,9,1,/);
+  await expect(widget(page, 'tasks')).toHaveAttribute('data-box', /^0,16,1,/);
 
-  // The grip drags at once: the checklist above the day.
+  // The grip drags at once: the checklist to the top.
   const grip = page.getByTestId('my-space-grip-tasks');
   await grip.scrollIntoViewIfNeeded();
   const start = await touch.start(grip);
@@ -426,7 +426,7 @@ test('a phone: one column, and a finger moves widgets and times', async ({ page,
   await expect(widget(page, 'tasks')).toHaveAttribute('data-live', 'move');
   await touch.moveTo(start.x, 40);
   await expect(page.locator('.bsp-ms-ghost')).toBeVisible();
-  // Near the top edge the page moves along until the day is passed.
+  // Near the top edge the page moves along until the widgets above are passed.
   await expect
     .poll(async () => (await widget(page, 'tasks').getAttribute('data-box')) ?? '')
     .toMatch(/^0,0,1,/);

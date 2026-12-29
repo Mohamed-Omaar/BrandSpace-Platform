@@ -270,8 +270,8 @@ export class PersonalSpaceService {
   }
 
   /**
-   * A page opened before the last release still sends the first form, with three
-   * widgets: the others then stay as they were saved.
+   * A page opened before the last release still sends an earlier form, with
+   * fewer widgets: the others then stay as they were saved.
    */
   async saveLayout(value: unknown): Promise<SpaceLayout> {
     const layout = parseSpaceLayout(value, await this.layout());

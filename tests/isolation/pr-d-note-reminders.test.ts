@@ -258,4 +258,51 @@ describe('PR D — a due note reminder', () => {
     );
     expect(await notificationsFor(author, noteId)).toHaveLength(0);
   });
+
+  it('D-631 — undoing done never sends one that went out again, and sends one that had not', async () => {
+    const mine = <T>(fn: (service: PersonalNotesService) => Promise<T>) =>
+      withWorkspacePerson(
+        fixtures.a.workspaceId,
+        author,
+        (db) =>
+          fn(
+            new PersonalNotesService({
+              db,
+              workspaceId: fixtures.a.workspaceId,
+              ownerUserId: author,
+            }),
+          ),
+        { prisma: app },
+      );
+    const run = () =>
+      sendDueNoteReminders(
+        {
+          platform: platform as never,
+          tenant: app,
+          clock: clockAt(new Date()),
+          email: null,
+          dashboardBaseUrl: undefined,
+        },
+        50,
+      );
+    const state = async (noteId: string) =>
+      (await platform.personalNoteReminder.findFirstOrThrow({ where: { noteId } })).state;
+
+    const out = await dueNote();
+    await run();
+    await mine((s) => s.markDone(out.noteId));
+    await mine((s) => s.undoDone(out.noteId, out.due));
+    expect(await state(out.noteId)).toBe('SENT');
+
+    const waiting = await dueNote();
+    await mine((s) => s.markDone(waiting.noteId));
+    await run();
+    expect(await notificationsFor(author, waiting.noteId)).toHaveLength(0);
+    await mine((s) => s.undoDone(waiting.noteId, waiting.due));
+    expect(await state(waiting.noteId)).toBe('PENDING');
+    await run();
+    await run();
+    expect(await notificationsFor(author, waiting.noteId)).toHaveLength(1);
+    expect(await notificationsFor(author, out.noteId)).toHaveLength(1);
+  });
 });

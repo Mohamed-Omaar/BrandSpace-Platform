@@ -54,38 +54,65 @@
   flex-grow: 1;
 }
 
-/* THE GRID. Until it is measured, the default arrangement in plain CSS. */
+/* THE GRID. Until it is measured, the default arrangement (`DEFAULT_SPACE_LAYOUT`) in plain CSS. */
 .bsp-ms-grid {
   position: relative;
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
+  grid-auto-rows: var(--ms-row);
   gap: var(--ms-gap);
 }
-.bsp-ms-grid > [data-widget] {
-  grid-column: span 5;
-  block-size: calc(8 * var(--ms-row) + 7 * var(--ms-gap));
+.bsp-ms-grid > [data-widget='today'] {
+  grid-area: 1 / 1 / span 5 / span 8;
 }
-.bsp-ms-grid > :is([data-widget='tasks'], [data-widget='notes']) {
-  block-size: calc(9 * var(--ms-row) + 8 * var(--ms-gap));
-}
-.bsp-ms-grid > [data-widget='notes'] {
-  grid-column: span 7;
-}
-.bsp-ms-grid > [data-widget='habits'] {
-  grid-column: span 4;
-}
-.bsp-ms-grid > [data-widget='focus'] {
-  grid-column: span 3;
+.bsp-ms-grid > [data-widget='tasks'] {
+  grid-area: 1 / 9 / span 10 / span 4;
 }
 .bsp-ms-grid > [data-widget='day'] {
-  grid-column: 1 / -1;
+  grid-area: 6 / 1 / span 8 / span 8;
+}
+.bsp-ms-grid > [data-widget='reminders'] {
+  grid-area: 11 / 9 / span 9 / span 4;
+}
+.bsp-ms-grid > [data-widget='projects'] {
+  grid-area: 14 / 1 / span 6 / span 8;
+}
+.bsp-ms-grid > [data-widget='habits'] {
+  grid-area: 20 / 1 / span 8 / span 4;
+}
+.bsp-ms-grid > [data-widget='focus'] {
+  grid-area: 20 / 5 / span 8 / span 3;
+}
+.bsp-ms-grid > [data-widget='notes'] {
+  grid-area: 20 / 8 / span 8 / span 5;
 }
 @media (max-width: 767.98px) {
   .bsp-ms-grid {
     grid-template-columns: minmax(0, 1fr);
   }
-  .bsp-ms-grid > [data-widget][data-widget] {
-    grid-column: 1;
+  .bsp-ms-grid > [data-widget='today'] {
+    grid-area: auto / 1 / span 7 / auto;
+  }
+  .bsp-ms-grid > [data-widget='tasks'] {
+    grid-area: auto / 1 / span 9 / auto;
+  }
+  .bsp-ms-grid > [data-widget='day'] {
+    grid-area: auto / 1 / span 9 / auto;
+  }
+  .bsp-ms-grid > [data-widget='reminders'] {
+    grid-area: auto / 1 / span 8 / auto;
+  }
+  .bsp-ms-grid > [data-widget='projects'] {
+    grid-area: auto / 1 / span 9 / auto;
+  }
+  .bsp-ms-grid > [data-widget='habits'] {
+    grid-area: auto / 1 / span 8 / auto;
+  }
+  .bsp-ms-grid > [data-widget='focus'] {
+    grid-area: auto / 1 / span 6 / auto;
+  }
+  .bsp-ms-grid > [data-widget='notes'] {
+    grid-area: auto / 1 / span 9 / auto;
   }
 }
 .bsp-ms-grid[data-placed] {
@@ -955,4 +982,103 @@ a.bsp-ms-row-go:hover > .bsp-ms-row-t {
   flex-wrap: wrap;
   justify-content: center;
   gap: var(--bsp-px-8);
+}
+
+/* TODAY AT A GLANCE, and the one line that adds (D-631). */
+.bsp-ms-today {
+  flex-grow: 1;
+  min-block-size: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--bsp-px-12);
+  overflow-y: auto;
+  /* Room inside the scroller for the field's focus ring. */
+  margin-inline: calc(-1 * var(--bsp-px-6));
+  padding-inline: var(--bsp-px-6);
+  padding-block-end: var(--bsp-px-4);
+}
+.bsp-ms-today-d {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--bsp-px-12);
+  margin: 0;
+  color: var(--bs-text-secondary);
+  font-size: var(--bsp-fs-16);
+}
+.bsp-ms-today-d > strong {
+  font-size: var(--bsp-fs-48);
+  font-weight: 800;
+  line-height: 1.15;
+  color: var(--bs-text-primary);
+}
+.bsp-ms-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--bsp-px-6);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.bsp-ms-chips > li {
+  --ms-tint: var(--bs-surface);
+  --ms-edge: 1px solid transparent;
+  padding: var(--bsp-px-4) var(--bsp-px-12);
+  border: var(--ms-edge);
+  border-radius: var(--bsp-px-99);
+  background: var(--ms-tint);
+  font-size: var(--bsp-fs-12-5);
+  font-weight: 600;
+}
+.bsp-ms-chips > [data-count='task'] {
+  --ms-tint: var(--bs-brand-yellow-tint);
+}
+.bsp-ms-chips > [data-count='event'] {
+  --ms-tint: var(--bs-brand-purple-tint);
+}
+.bsp-ms-chips > [data-count='reminder'] {
+  --ms-tint: var(--bs-info-tint);
+}
+.bsp-ms-chips > [data-count='post'] {
+  --ms-edge: var(--ms-line);
+}
+.bsp-ms-next {
+  margin: 0;
+  font-size: var(--bsp-fs-14);
+  color: var(--bs-text-secondary);
+  overflow-wrap: anywhere;
+}
+.bsp-ms-next > :is(b, bdi) {
+  color: var(--bs-text-primary);
+  font-weight: 700;
+}
+.bsp-ms-quick {
+  display: grid;
+  gap: var(--bsp-px-6);
+  margin-block-start: auto;
+}
+.bsp-ms-quick > .bsp-ms-hint {
+  overflow-wrap: anywhere;
+}
+.bsp-ms-quick > .bsp-ms-hint:empty {
+  display: none;
+}
+.bsp-ms-quick-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--bsp-px-8);
+}
+.bsp-ms-quick-row > .bs-control {
+  flex: 1 1 var(--bsp-px-180);
+  min-inline-size: 0;
+}
+.bsp-ms-quick-row > .bsp-seg {
+  flex: none;
+}
+/* On a phone the line has the row to itself, with the kinds and Add under it. */
+@media (max-width: 767.98px) {
+  .bsp-ms-today .bsp-ms-quick-row > .bs-control {
+    flex-basis: 100%;
+  }
 }

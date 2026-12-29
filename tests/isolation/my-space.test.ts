@@ -420,3 +420,62 @@ describe('My Space — no trace, and gone with the account', () => {
     expect(await count()).toEqual([0, 0, 0]);
   });
 });
+
+describe('My Space — the reminders not done yet (D-631)', () => {
+  const notesOf = <T>(owner: string, fn: (service: PersonalNotesService) => Promise<T>) =>
+    as(owner, (db) =>
+      fn(
+        new PersonalNotesService({
+          db,
+          workspaceId: fixtures.a.workspaceId,
+          ownerUserId: owner,
+        }),
+      ),
+    );
+  const remind = (owner: string, title: string, remindAt: Date) =>
+    notesOf(owner, async (s) => {
+      const note = await s.create({ title });
+      await s.setReminder(note.id, { remindAt, timeZone: 'Asia/Riyadh' });
+      return note.id;
+    });
+
+  it('are the person’s own, whatever their month, soonest first', async () => {
+    const owner = await person('designer');
+    const far = new Date(Date.now() + 200 * 86_400_000);
+    const near = new Date(Date.now() + 86_400_000);
+    const later = await remind(owner, 'Far', far);
+    const sooner = await remind(owner, 'Near', near);
+    const done = await remind(owner, 'Done', near);
+    const theirs = await remind(teammate, 'Not theirs to see', near);
+    await notesOf(owner, (s) => s.markDone(done));
+
+    const open = await notesOf(owner, (s) => s.openReminders());
+    expect(open.map((entry) => [entry.noteId, entry.title])).toEqual([
+      [sooner, 'Near'],
+      [later, 'Far'],
+    ]);
+
+    // Nobody else can undo it, and is told what a real miss says.
+    for (const who of [teammate, admin, fixtures.a.userId]) {
+      await expect(notesOf(who, (s) => s.undoDone(done, near))).rejects.toMatchObject({
+        code: 'NOT_FOUND',
+      });
+      expect((await notesOf(who, (s) => s.openReminders())).map((r) => r.noteId)).not.toContain(
+        sooner,
+      );
+    }
+    await expect(notesOf(owner, (s) => s.undoDone(theirs, near))).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    });
+
+    // Undone once, at the time it had; not again, and not at another time.
+    await expect(notesOf(owner, (s) => s.undoDone(done, far))).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    });
+    await notesOf(owner, (s) => s.undoDone(done, near));
+    expect((await notesOf(owner, (s) => s.get(done))).reminder?.state).toBe('PENDING');
+    await expect(notesOf(owner, (s) => s.undoDone(done, near))).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    });
+  });
+});
