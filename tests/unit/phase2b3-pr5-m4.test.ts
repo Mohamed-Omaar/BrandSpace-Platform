@@ -102,6 +102,8 @@ describe('M4 — the asks-first expiry index', () => {
       '20261225090000_my_space',
       // My Space, stage 2 (D-629): projects, links and habits.
       '20261227090000_my_space_projects_habits',
+      // My Space (D-632): project pictures and repeating reminders.
+      '20261229090000_my_space_pictures_repeats',
     ]);
     expect(EXPECTED_MIGRATIONS[at - 1]).toBe('20261013090000_brand_scope_not_null');
   });

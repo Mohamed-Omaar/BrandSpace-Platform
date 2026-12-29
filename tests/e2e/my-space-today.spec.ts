@@ -69,8 +69,8 @@ const SAID = {
     task: 'Taste the menu tomorrow at 5',
     title: 'Taste the menu',
     understood: /Will be added: .*Taste the menu.*, Task, Tomorrow, 17:00/,
-    every: 'Pay the rent every month',
-    once: /^Repeating is not available yet\. Will be added once: .*Pay the rent every month/,
+    every: 'Pay the rent every two weeks',
+    once: /^This kind of repeat is not available\. Will be added once: .*Pay the rent every two weeks/,
     event: 'Supplier call today at 15:30',
     eventTitle: 'Supplier call',
     counts: ['Tasks left: 1', 'Events: 1', 'Reminders: 1', 'Posts: 0'],
@@ -85,8 +85,8 @@ const SAID = {
     task: 'تذوّق القائمة غدًا الساعة 5',
     title: 'تذوّق القائمة',
     understood: /سيُضاف: .*تذوّق القائمة.*، مهمة، غدًا، 17:00/,
-    every: 'دفع الإيجار كل شهر',
-    once: /^التكرار غير متاح بعد\. سيُضاف مرة واحدة: .*دفع الإيجار كل شهر/,
+    every: 'دفع الإيجار كل أسبوعين',
+    once: /^هذا النوع من التكرار غير متاح\. سيُضاف مرة واحدة: .*دفع الإيجار كل أسبوعين/,
     event: 'مكالمة المورّد اليوم الساعة 15:30',
     eventTitle: 'مكالمة المورّد',
     counts: ['المهام المتبقية: 1', 'الأحداث: 1', 'التذكيرات: 1', 'المنشورات: 0'],
@@ -126,7 +126,7 @@ for (const locale of ['en', 'ar'] as const) {
       new RegExp(`^${said.title}.*17:00$`),
     );
 
-    // "Every …": it says that it cannot repeat, and the words stay.
+    // A repeat there is not: it says so, and the words stay.
     await line(page).fill(said.every);
     await expect(hint(page)).toHaveText(said.once);
     await page.getByTestId('my-space-quick-add').click();

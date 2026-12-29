@@ -1,11 +1,14 @@
 import { NextResponse } from 'next/server';
 import { systemClock } from '@brandspace/shared';
+import { exportedRepeat } from '../../../../server/my-space';
 import { inPersonalSpace } from '../../../../server/personal-notes-context';
 
 /**
  * MY SPACE (D-628) — "DOWNLOAD MY DATA": the signed-in person's OWN tasks,
- * events, page layout and notes in this workspace, and since D-629 (version 2
- * of the file) their projects, links and habits, as one JSON file.
+ * events, page layout and notes in this workspace, since D-629 (version 2 of the
+ * file) their projects, links and habits, and since D-632 (version 3) which
+ * pictures are on a project and how a reminder repeats, as one JSON file. Only
+ * the pictures they may see in Media now are named.
  *
  * Open to every member from My Space itself, which corrects D-609's link: it
  * stood only on a settings page that owners and admins alone can open. Whose
@@ -32,7 +35,7 @@ export async function GET(
   const now = systemClock.now();
   const file = {
     kind: 'brandspace.my-space',
-    version: 2,
+    version: 3,
     exportedAt: now.toISOString(),
     workspace: own.workspace,
     items: own.items.map((item) => ({
@@ -55,6 +58,7 @@ export async function GET(
       colour: project.colour,
       createdAt: project.createdAt.toISOString(),
       links: project.links.map(({ name, url }) => ({ name, url })),
+      pictures: project.pictures.map(({ assetId, name }) => ({ assetId, name })),
     })),
     habits: own.habits.map((habit) => ({
       name: habit.name,
@@ -73,6 +77,7 @@ export async function GET(
             remindAt: note.reminder.remindAt.toISOString(),
             timeZone: note.reminder.timeZone,
             state: note.reminder.state,
+            repeat: exportedRepeat(note.reminder.repeat),
           }
         : null,
     })),

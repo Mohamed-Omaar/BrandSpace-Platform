@@ -1,5 +1,7 @@
 import 'server-only';
+import { assetBrandScopeFilter } from '@brandspace/assets';
 import { systemClock } from '@brandspace/shared';
+import { holdsPermission, type WorkspaceSession } from './customer-context';
 import { inAssetLibrary } from './assets-context';
 
 function rightsLapsed(expiry: Date | null): boolean {
@@ -204,5 +206,90 @@ export async function mediaForVariants(input: {
       });
     }
     return found;
+  });
+}
+
+/** One picture to choose, or one already chosen. */
+export interface PictureTile {
+  readonly assetId: string;
+  readonly name: string;
+  readonly url: string;
+}
+
+const assetActor = ({ customer, workspace }: WorkspaceSession) => ({
+  userId: customer.userId,
+  permissionKeys: workspace.permissionKeys,
+  brandScope: workspace.brandScope,
+});
+
+/** How many pictures My Space offers at a time. */
+const PICTURES_PAGE = 48;
+
+/**
+ * MY SPACE (D-632) — THE PICTURES A PERSON MAY PUT ON A PROJECT: every image
+ * they may see in Media, in any brand of theirs, newest first. A lapsed licence
+ * is not offered, as in the composer. Someone without `assets.read` has none.
+ */
+export async function pictureChoices(
+  session: WorkspaceSession,
+  locale: string,
+  input: { readonly search: string; readonly cursor: string | null },
+): Promise<{ readonly pictures: readonly PictureTile[]; readonly next: string | null }> {
+  if (!holdsPermission(session.workspace, 'assets.read')) return { pictures: [], next: null };
+  const actor = assetActor(session);
+  return inAssetLibrary(session.workspace.workspaceId, async (services) => {
+    const page = await (
+      await services.library()
+    ).browse({
+      actor,
+      kinds: ['IMAGE'],
+      statuses: ['READY'],
+      search: input.search,
+      cursor: input.cursor,
+      limit: PICTURES_PAGE,
+    });
+    const download = await services.download();
+    const thumbnails = await download.derivativesFor(
+      page.items.map((asset) => asset.id),
+      'THUMBNAIL',
+    );
+    const pictures = page.items.flatMap((asset): PictureTile[] => {
+      if (rightsLapsed(asset.rightsExpiryAt)) return [];
+      const grant = download.inlineGrantForLoaded(asset, actor, thumbnails.get(asset.id) ?? null);
+      return grant
+        ? [{ assetId: asset.id, name: asset.name, url: fileUrl(locale, grant.token) }]
+        : [];
+    });
+    return { pictures, next: page.nextCursor };
+  });
+}
+
+const fileUrl = (locale: string, token: string) => `/${locale}/assets/file/${token}`;
+
+/**
+ * Where to show these files from, for this person, now. The download service
+ * decides again for each one, so a file that has left Media since has no entry.
+ */
+export async function pictureUrls(
+  session: WorkspaceSession,
+  locale: string,
+  assetIds: readonly string[],
+): Promise<ReadonlyMap<string, string>> {
+  const { workspaceId } = session.workspace;
+  if (assetIds.length === 0 || !holdsPermission(session.workspace, 'assets.read')) return new Map();
+  const actor = assetActor(session);
+  const ids = [...new Set(assetIds)];
+  return inAssetLibrary(workspaceId, async (services) => {
+    const rows = await services.db.asset.findMany({
+      where: { workspaceId, id: { in: ids }, ...assetBrandScopeFilter(actor) },
+    });
+    const download = await services.download();
+    const thumbnails = await download.derivativesFor(ids, 'THUMBNAIL');
+    return new Map(
+      rows.flatMap((asset) => {
+        const grant = download.inlineGrantForLoaded(asset, actor, thumbnails.get(asset.id) ?? null);
+        return grant ? [[asset.id, fileUrl(locale, grant.token)] as const] : [];
+      }),
+    );
   });
 }

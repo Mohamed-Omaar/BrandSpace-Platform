@@ -211,7 +211,7 @@ test('deleting a project keeps its tasks, and Undo puts everything back', async 
     items: { title: string; projectId: string | null }[];
     habits: unknown[];
   };
-  expect(data.version).toBe(2);
+  expect(data.version).toBe(3);
   expect(data.projects).toMatchObject([
     { name: 'Moving house', links: [{ name: 'Van', url: 'https://van.example/' }] },
   ]);

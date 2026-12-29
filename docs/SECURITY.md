@@ -1557,7 +1557,7 @@ against a range query spanning every slot either tenant holds.
 
 `scheduledAtUtc` is the instant every range query reads. `scheduledLocalTime` + `timezone` is the
 INTENT, and it is the only one of the two that survives an offset change with its meaning intact
-(AC-14.2, AC-14.3). `packages/content/src/timezone.ts` carries the arithmetic, including the two
+(AC-14.2, AC-14.3). `packages/shared/src/timezone.ts` carries the arithmetic, including the two
 cases a naive conversion gets wrong:
 
 - A **skipped** wall-clock (spring forward) resolves to the instant the clock jumps TO, never

@@ -7,6 +7,9 @@ import { SHORT_DAY, dayText, say, type Words } from './words';
 
 /** MY SPACE (D-629) — PROJECTS, shown as folders. */
 
+/** How many of a project's pictures stand on its folder (D-632). */
+const FOLDER_PICTURES = 3;
+
 export interface ProjectProgress {
   readonly done: number;
   readonly all: number;
@@ -51,11 +54,26 @@ export function ProjectsWidget({
           {t['mySpace.projects.empty']}
         </p>
       ) : (
-        <ul className="bsp-ms-folders" data-testid="my-space-projects">
+        <ul
+          className="bsp-ms-folders"
+          data-pictures={projects.some((project) => project.pictures.length > 0) ? '' : undefined}
+          data-testid="my-space-projects"
+        >
           {projects.map((project) => {
             const { done, all } = progress.get(project.id) ?? { done: 0, all: 0 };
             return (
               <li key={project.id}>
+                {project.pictures.length > 0 ? (
+                  <span
+                    className="bsp-ms-peek"
+                    aria-hidden="true"
+                    data-testid={`my-space-peek-${project.id}`}
+                  >
+                    {project.pictures.slice(0, FOLDER_PICTURES).map((picture) => (
+                      <img key={picture.assetId} src={picture.url} alt="" loading="lazy" />
+                    ))}
+                  </span>
+                ) : null}
                 <button
                   type="button"
                   className="bsp-ms-folder"

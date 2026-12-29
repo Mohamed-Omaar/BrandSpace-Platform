@@ -196,7 +196,7 @@ describe('D-566 · the AI apps migration', () => {
   });
 
   it('comes directly after connectors B; only its D-112 fix (D-568) and the D-573 ceiling follow', () => {
-    expect(EXPECTED_MIGRATIONS.slice(-20)).toEqual([
+    expect(EXPECTED_MIGRATIONS.slice(-21)).toEqual([
       '20261022092000_publish_job_handle_lookup_index',
       NAME,
       '20261023091000_ai_app_token_replaced_scoped',
@@ -230,6 +230,8 @@ describe('D-566 · the AI apps migration', () => {
       '20261225090000_my_space',
       // My Space, stage 2 (D-629): projects, links and habits.
       '20261227090000_my_space_projects_habits',
+      // My Space (D-632): project pictures and repeating reminders.
+      '20261229090000_my_space_pictures_repeats',
     ]);
   });
 });

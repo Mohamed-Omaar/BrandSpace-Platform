@@ -328,7 +328,14 @@ describe('My Space — reminders in a range of time', () => {
         }).remindersBetween(new Date(at.getTime() + start), new Date(at.getTime() + end)),
       );
     expect(await between(0, 1)).toEqual([
-      { noteId: mine, title: 'Mine', remindAt: at, timeZone: 'Africa/Cairo', state: 'PENDING' },
+      {
+        noteId: mine,
+        title: 'Mine',
+        remindAt: at,
+        timeZone: 'Africa/Cairo',
+        state: 'PENDING',
+        repeat: null,
+      },
     ]);
     expect(await between(1, 60_000)).toEqual([]);
     expect(await between(-60_000, 0)).toEqual([]);

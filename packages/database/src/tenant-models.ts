@@ -138,6 +138,7 @@ export const STRICT_TENANT_MODELS = [
   'PersonalSpaceLayout',
   'PersonalProject',
   'PersonalProjectLink',
+  'PersonalProjectPicture',
   'PersonalHabit',
   'PersonalHabitDay',
   'CopilotActionPlan',
@@ -333,6 +334,7 @@ export const PERSONAL_OWNER_MODELS = [
   'PersonalSpaceLayout',
   'PersonalProject',
   'PersonalProjectLink',
+  'PersonalProjectPicture',
   'PersonalHabit',
   'PersonalHabitDay',
 ] as const;
@@ -427,6 +429,7 @@ export const MODEL_TABLE_NAMES: Record<string, string> = {
   PersonalSpaceLayout: 'personal_space_layout',
   PersonalProject: 'personal_project',
   PersonalProjectLink: 'personal_project_link',
+  PersonalProjectPicture: 'personal_project_picture',
   PersonalHabit: 'personal_habit',
   PersonalHabitDay: 'personal_habit_day',
   CopilotActionPlan: 'copilot_action_plan',

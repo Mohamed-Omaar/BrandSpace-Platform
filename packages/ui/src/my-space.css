@@ -767,6 +767,141 @@
 .bsp-ms-folder > * {
   max-inline-size: 100%;
 }
+/*
+ * PICTURES STANDING IN THE FOLDERS (D-632). When one folder has any, every folder
+ * keeps the room for them, so a row of folders stays level.
+ */
+.bsp-ms-folders[data-pictures] {
+  --ms-peek: var(--bsp-px-48);
+  --ms-tab: var(--bsp-px-10);
+}
+.bsp-ms-folders[data-pictures] > li {
+  position: relative;
+  padding-block-start: calc(var(--ms-peek) + var(--bsp-px-4));
+}
+.bsp-ms-peek {
+  position: absolute;
+  inset-block-start: var(--bsp-px-4);
+  inset-inline-end: var(--bsp-px-14);
+  display: flex;
+  transition: translate var(--bs-dur-220) var(--bs-ease-out);
+}
+.bsp-ms-peek > img {
+  inline-size: var(--bsp-px-48);
+  block-size: calc(var(--ms-peek) + var(--ms-radius));
+  object-fit: cover;
+  box-sizing: border-box;
+  border: var(--bsp-px-2) solid var(--bs-surface);
+  border-start-start-radius: var(--ms-radius-sm);
+  border-start-end-radius: var(--ms-radius-sm);
+}
+.bsp-ms-peek > img + img {
+  margin-inline-start: calc(-1 * var(--bsp-px-10));
+}
+@media (hover: hover) {
+  .bsp-ms-folders > li:hover > .bsp-ms-peek {
+    translate: 0 calc(-1 * var(--bsp-px-4));
+  }
+}
+.bsp-ms-folders[data-pictures] .bsp-ms-folder {
+  position: relative;
+}
+/* The folder's tab. */
+.bsp-ms-folders[data-pictures] .bsp-ms-folder::before {
+  content: '';
+  position: absolute;
+  inset-block-end: calc(100% - var(--ms-radius));
+  inset-inline-start: 0;
+  inline-size: 28%;
+  block-size: calc(var(--ms-radius) + var(--ms-tab));
+  border-start-start-radius: var(--ms-radius);
+  border-start-end-radius: var(--ms-radius);
+  background: var(--ms-tint);
+}
+.bsp-ms-folder > * {
+  position: relative;
+}
+
+/* A project's pictures, and choosing them from Media. */
+.bsp-ms-pics {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--bsp-px-8);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+@media (max-width: 767.98px) {
+  .bsp-ms-pics {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+.bsp-ms-pics > li {
+  position: relative;
+  aspect-ratio: 1;
+}
+.bsp-ms-pics img {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+  border-radius: var(--ms-radius);
+  background: var(--bs-surface-sunken);
+}
+.bsp-ms-pics > li > .bsp-ms-ib {
+  position: absolute;
+  inset-block-start: var(--bsp-px-4);
+  inset-inline-end: var(--bsp-px-4);
+  background: var(--bs-surface);
+}
+.bsp-ms-pic,
+.bsp-ms-pic-add {
+  inline-size: 100%;
+  block-size: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: var(--ms-radius);
+  background: transparent;
+  color: var(--bs-text-primary);
+  cursor: pointer;
+}
+.bsp-ms-pic-add {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: var(--bsp-px-6);
+  border: var(--ms-line);
+  border-style: dashed;
+  border-color: var(--bs-border-strong);
+  font-size: var(--bsp-fs-12-5);
+  font-weight: 600;
+}
+.bsp-ms-pic-add:hover {
+  background: var(--bs-surface-lavender);
+}
+.bsp-ms-pic[aria-pressed='true'] > img {
+  box-shadow: 0 0 0 var(--bsp-px-3) var(--bs-brand-purple);
+}
+.bsp-ms-pic[aria-disabled='true'] {
+  opacity: 0.4;
+  cursor: default;
+}
+.bsp-ms-pic-on {
+  position: absolute;
+  inset-block-start: var(--bsp-px-6);
+  inset-inline-end: var(--bsp-px-6);
+  display: grid;
+  place-items: center;
+  inline-size: var(--bsp-px-24);
+  block-size: var(--bsp-px-24);
+  border-radius: 50%;
+  background: var(--bs-brand-purple);
+  color: var(--bs-brand-purple-ink);
+}
+.bsp-ms-picker {
+  display: grid;
+  gap: var(--bsp-px-14);
+}
 .bsp-ms-folder > .bsp-ms-row-x {
   color: var(--bs-text-secondary);
 }

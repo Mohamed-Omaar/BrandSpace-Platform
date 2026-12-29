@@ -1,3 +1,5 @@
+import type { RepeatSeries } from '@brandspace/shared/repeat';
+
 /** What My Space hands from the server to the browser: plain JSON, instants as ISO text. */
 
 export interface SpaceItem {
@@ -22,6 +24,8 @@ export interface SpaceReminder {
   readonly at: string;
   readonly timeZone: string;
   readonly state: SpaceReminderState;
+  /** One that repeats (D-632): its series, and the next time after `at`. */
+  readonly repeat: (RepeatSeries & { readonly nextAt: string }) | null;
 }
 
 export type SpacePostState = 'planned' | 'scheduled' | 'published' | 'failed' | 'proposed';
@@ -81,6 +85,20 @@ export interface SpaceLink {
   readonly url: string;
 }
 
+/** A picture in Media, put on a project (D-632). */
+export interface SpacePicture {
+  readonly assetId: string;
+  readonly name: string;
+  readonly url: string;
+}
+
+/** Some of the pictures there are to choose from. */
+export interface SpaceMedia {
+  readonly pictures: readonly SpacePicture[];
+  /** Where the next ones start, or null. */
+  readonly next: string | null;
+}
+
 /** What the project form sends. */
 export interface SpaceProjectInput {
   readonly name: string;
@@ -93,6 +111,8 @@ export interface SpaceProjectInput {
 export interface SpaceProject extends SpaceProjectInput {
   readonly id: string;
   readonly links: readonly SpaceLink[];
+  /** The first three stand on the folder. */
+  readonly pictures: readonly SpacePicture[];
   readonly createdAt: string;
 }
 

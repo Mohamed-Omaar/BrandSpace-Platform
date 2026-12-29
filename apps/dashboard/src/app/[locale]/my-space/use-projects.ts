@@ -8,6 +8,7 @@ import {
   restoreLinkAction,
   restoreProjectAction,
   saveLinkAction,
+  savePicturesAction,
   saveProjectAction,
 } from './actions';
 import type { SpaceLink, SpaceProject, SpaceProjectInput, SpaceResult } from './types';
@@ -61,6 +62,8 @@ export function useProjects({
       put(result.value.project);
       return result.value.taskIds;
     },
+    savePictures: (projectId: string, assetIds: readonly string[]) =>
+      taken(() => savePicturesAction(locale, projectId, assetIds)),
     saveLink: (projectId: string, linkId: string | null, input: Omit<SpaceLink, 'id'>) =>
       taken(() => saveLinkAction(locale, projectId, linkId, input)),
     /** Shown at once; put back as it was if the server refuses. */

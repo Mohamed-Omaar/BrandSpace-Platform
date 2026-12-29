@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { systemClock } from '@brandspace/shared';
+import { exportedRepeat } from '../../../../server/my-space';
 import { inPersonalNotes } from '../../../../server/personal-notes-context';
 
 /**
@@ -27,7 +28,7 @@ export async function GET(
   const now = systemClock.now();
   const file = {
     kind: 'brandspace.personal-notes',
-    version: 1,
+    version: 2,
     exportedAt: now.toISOString(),
     workspace: workspaceName,
     notes: notes.map((note) => ({
@@ -41,6 +42,7 @@ export async function GET(
             remindAt: note.reminder.remindAt.toISOString(),
             timeZone: note.reminder.timeZone,
             state: note.reminder.state,
+            repeat: exportedRepeat(note.reminder.repeat),
           }
         : null,
     })),

@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation';
 import { formatLocalTime, instantForIntent, nextDayKey } from '@brandspace/content';
 import { isReminderTimeZone } from '@brandspace/collaboration';
 import { isAppError, systemClock } from '@brandspace/shared';
+import { REPEATS } from '@brandspace/shared/repeat';
 import { inPersonalNotes } from '../../../server/personal-notes-context';
 
 /**
@@ -94,8 +95,14 @@ export async function setPersonalReminderAction(formData: FormData): Promise<voi
   const remindAt =
     zone && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(local) ? instantForIntent(local, zone) : null;
   if (!zone || !remindAt) back(locale, noteId, 'reminder-invalid');
+  // A page opened before there was a choice sends none: what it does now stays.
+  const chosen = formData.get('repeat');
+  const repeat =
+    chosen === null ? {} : { repeat: REPEATS.find((value) => value === chosen) ?? null };
   const result = await attempt(() =>
-    inPersonalNotes(locale, (notes) => notes.setReminder(noteId, { remindAt, timeZone: zone })),
+    inPersonalNotes(locale, (notes) =>
+      notes.setReminder(noteId, { remindAt, timeZone: zone, local, ...repeat }),
+    ),
   );
   back(locale, noteId, 'error' in result ? 'reminder-invalid' : 'reminder-set');
 }
@@ -133,6 +140,11 @@ export async function snoozePersonalReminderAction(formData: FormData): Promise<
 export async function markPersonalReminderDoneAction(formData: FormData): Promise<void> {
   const locale = localeOf(formData);
   const noteId = noteIdOf(formData);
-  const result = await attempt(() => inPersonalNotes(locale, (notes) => notes.markDone(noteId)));
+  const at = String(formData.get('at') ?? '');
+  const result = await attempt(() =>
+    inPersonalNotes(locale, (notes) => notes.markDone(noteId, at ? new Date(at) : undefined)),
+  );
+  // It moved on to a later time meanwhile: the page shows that one, still open.
+  if ('ok' in result && !result.ok) back(locale, noteId);
   back(locale, noteId, 'error' in result ? result.error : 'reminder-done');
 }

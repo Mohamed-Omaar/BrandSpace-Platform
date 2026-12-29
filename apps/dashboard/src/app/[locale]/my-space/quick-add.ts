@@ -1,3 +1,4 @@
+import type { Repeat } from '@brandspace/shared/repeat';
 import { shiftDay, weekdayOf } from './days';
 
 /**
@@ -6,6 +7,10 @@ import { shiftDay, weekdayOf } from './days';
  * are taken out of the line, and what is left is the title. What was understood
  * is shown before anything is saved, so a line read wrongly is seen, not found
  * out later.
+ *
+ * REPEATING (D-632): every day, every week and every month are understood, with
+ * the weekday or the day of the month they name. Any other "every …" is said to
+ * be unavailable, and its words stay in the title.
  */
 
 export type QuickKind = 'TASK' | 'EVENT' | 'REMINDER';
@@ -16,11 +21,17 @@ export interface QuickRead {
   readonly startMinute: number | null;
   /** How many days on to go when the time said has passed; 0 when the day was named outright. */
   readonly roll: 0 | 1 | 7;
-  /** It says "every …". Repeating is not available yet, so the words stay in the title. */
-  readonly repeats: boolean;
+  /** How often it says to repeat, when that is one of the three there are. */
+  readonly repeat: Repeat | null;
+  /** The title with the words that say so, for a kind that cannot repeat. */
+  readonly onceTitle: string;
+  /** It says "every …" some other way, so its words stay in the title. */
+  readonly otherRepeat: boolean;
 }
 
-export interface QuickItem extends Omit<QuickRead, 'roll'> {
+export interface QuickItem extends Pick<QuickRead, 'title' | 'date' | 'startMinute' | 'repeat'> {
+  /** It says to repeat and will not: this kind cannot, or not that way. */
+  readonly once: 'kind' | 'other' | null;
   /** A reminder at a time that has gone: it cannot be set. */
   readonly past: boolean;
 }
@@ -87,16 +98,38 @@ const words = (pattern: string): RegExp =>
   new RegExp(`(?<=\\s)(?:${loose(pattern)})(?=[\\s.,،؛;:!?؟)])`, 'giu');
 
 /** After "every …" only a stretch of time: «كل المنشورات» is "all the posts". */
+const LONG_COUNT = 'two|three|four|five|six|seven|eight|nine|ten|twelve';
 const REPEATS = words(
   [
-    `every (?:single |other |second |\\d+ )?(?:day|week|month|year|hour|minute|morning|evening|night|weekday|weekend|quarter|${ANY_DAY})s?`,
-    `كل (?:\\d+ )?(?:يوم|يومين|أيام|أسبوع|أسبوعين|أسابيع|شهر|شهرين|أشهر|سنة|عام|ساعة|ساعات|صباح|مساء|ليلة|${ANY_DAY})`,
+    `every (?:single |other |few |(?:${LONG_COUNT}) |second |third |fourth |\\d+ )?(?:business |working )?(?:day|week|month|year|hour|minute|morning|evening|night|weekday|weekend|quarter|${ANY_DAY})s?`,
+    `كل (?:(?:\\d+|بضعة|ثلاثة|أربعة|خمسة|ستة|سبعة|ثمانية|تسعة|عشرة|ثلاث|أربع|خمس|ست|سبع|ثماني|تسع|عشر) )?(?:يوم|يومين|أيام|أسبوع|أسبوعين|أسابيع|شهر|شهرين|أشهر|سنة|سنتين|سنوات|عام|عامين|ساعة|ساعات|صباح|مساء|ليلة|${ANY_DAY})`,
     'يوميا|أسبوعيا|شهريا|سنويا',
   ].join('|'),
 );
 /** "The weekly report" is a name; "report weekly" repeats. */
 const REPEATS_AT_THE_END = /\s(?:daily|weekly|monthly|yearly|annually)[\s.!]*$/iu;
-const EVERY_DAY_OF = words(`(?:every|كل)(?: يوم)? (?<day>${ANY_DAY})`);
+/** One weekday: "every Monday and Thursday" is two series, which there is no way to keep. */
+const EVERY_DAY_OF = words(
+  `(?:every|كل)(?: يوم)? (?<day>${ANY_DAY})(?! ?(?:and|&|,|،|و) ?(?:${ANY_DAY}))`,
+);
+const EVERY: readonly (readonly [RegExp, Repeat])[] = [
+  [words('every (?:single )?day|كل يوم(?! و)|يوميا'), 'DAILY'],
+  [words('every week|كل أسبوع|أسبوعيا'), 'WEEKLY'],
+  [words('every month|كل شهر|شهريا'), 'MONTHLY'],
+];
+const AT_THE_END: readonly (readonly [RegExp, Repeat])[] = [
+  [/(?<=\s)daily(?=[\s.!]*$)/giu, 'DAILY'],
+  [/(?<=\s)weekly(?=[\s.!]*$)/giu, 'WEEKLY'],
+  [/(?<=\s)monthly(?=[\s.!]*$)/giu, 'MONTHLY'],
+];
+/** An end, which a series does not have, or "every day except Friday". */
+const NOT_FOR_EVER = words(
+  'until|till|except|حتى|ما عدا|عدا|إلا|لمدة|for (?:\\d+|a|one|two|three) (?:days?|weeks?|months?)',
+);
+/** "The 5th of every month", «يوم 5 من كل شهر». The day alone means nothing without the month. */
+const DAY_OF_MONTH = words(
+  '(?:on )?(?:the )?(?<date>\\d{1,2})(?:st|nd|rd|th)(?: of)?|(?:في )?يوم (?<day>\\d{1,2})(?: من)?',
+);
 
 /** Minutes from now. The longer first. */
 const FROM_NOW: readonly (readonly [RegExp, number])[] = [
@@ -184,6 +217,23 @@ function minuteFrom(groups: Groups): number | null {
   return (hour + (afternoon ? 12 : 0)) * 60 + minutes;
 }
 
+/** The next day there is with this number, from today, or from tomorrow when today's has gone. */
+function nextDayOfMonth(number: number, today: string, gone: boolean): string | null {
+  if (number < 1 || number > 31) return null;
+  let day = gone ? shiftDay(today, 1) : today;
+  while (Number(day.slice(8)) !== number) day = shiftDay(day, 1);
+  return day;
+}
+
+/** Nine in the morning, for a reminder with no time of its own. */
+const REMINDER_MINUTE = 540;
+
+const titleFrom = (text: string): string =>
+  text
+    .replace(/\s+([،,.؛;:!?؟)])/g, '$1')
+    .replace(/\s+/g, ' ')
+    .replace(/^[\s،,.؛;:]+|[\s،,؛;:]+$/g, '');
+
 export function readQuick(line: string, today: string, nowMinute: number): QuickRead {
   let text = ` ${line.replace(/\s+/g, ' ').trim()} `;
   /** Take the first match that `use` accepts out of the line. */
@@ -215,11 +265,36 @@ export function readQuick(line: string, today: string, nowMinute: number): Quick
   if (startMinute === null) cut(TIME, (groups) => (startMinute = minuteFrom(groups)) !== null);
   if (startMinute === null && cut(NOON, () => true)) startMinute = 720;
 
-  const repeats = [...text.matchAll(REPEATS)].length > 0 || REPEATS_AT_THE_END.test(text);
-  const everyDayOf = [...text.matchAll(EVERY_DAY_OF)][0]?.groups?.['day'];
+  const says = (pattern: RegExp) => [...western(text).matchAll(pattern)].length > 0;
+  let repeat: Repeat | null = null;
+  let everyDayOf: string | undefined;
+  let repeatWords = '';
+  if (!says(NOT_FOR_EVER)) {
+    const before = text;
+    if (cut(EVERY_DAY_OF, ({ day }) => (everyDayOf = day) !== undefined)) repeat = 'WEEKLY';
+    for (const [pattern, value] of [...EVERY, ...AT_THE_END]) {
+      if (repeat === null && cut(pattern, () => true)) repeat = value;
+    }
+    // Something else is still said about repeating: it is not one of the three.
+    if (repeat !== null && (says(REPEATS) || REPEATS_AT_THE_END.test(text))) {
+      repeat = null;
+      text = before;
+    }
+    if (repeat !== null) repeatWords = before;
+  }
+  const otherRepeat = repeat === null && (says(REPEATS) || REPEATS_AT_THE_END.test(text));
+  everyDayOf ??= [...text.matchAll(EVERY_DAY_OF)][0]?.groups?.['day'];
   if (date === null && everyDayOf) {
     date = nextDay(everyDayOf);
     roll = 7;
+  }
+  if (date === null && repeat === 'MONTHLY') {
+    cut(DAY_OF_MONTH, (groups) => {
+      const day = Number(groups['date'] ?? groups['day']);
+      date = nextDayOfMonth(day, today, (startMinute ?? REMINDER_MINUTE) <= nowMinute);
+      roll = 0;
+      return date !== null;
+    });
   }
   for (const pattern of DATES) {
     if (date === null) cut(pattern, (groups) => (date = dateOf(groups, today)) !== null);
@@ -243,27 +318,26 @@ export function readQuick(line: string, today: string, nowMinute: number): Quick
     });
   }
   return {
-    title: text
-      .replace(/\s+([،,.؛;:!?؟)])/g, '$1')
-      .replace(/\s+/g, ' ')
-      .replace(/^[\s،,.؛;:]+|[\s،,؛;:]+$/g, ''),
+    title: titleFrom(text),
+    onceTitle: titleFrom(repeatWords || text),
     date,
     startMinute,
     roll,
-    repeats,
+    repeat,
+    otherRepeat,
   };
 }
 
-/** Nine in the morning, for a reminder with no time of its own. */
-const REMINDER_MINUTE = 540;
-
 /** What will be saved: a time that has passed is the next time the clock says it. */
 export function settleQuick(
-  { roll, ...read }: QuickRead,
+  read: QuickRead,
   kind: QuickKind,
   today: string,
   nowMinute: number,
 ): QuickItem {
+  const { roll } = read;
+  const repeat = kind === 'REMINDER' ? read.repeat : null;
+  const once = read.otherRepeat ? 'other' : read.repeat !== null && repeat === null ? 'kind' : null;
   const startMinute = read.startMinute ?? (kind === 'REMINDER' ? REMINDER_MINUTE : null);
   const needsDay = kind !== 'TASK' || startMinute !== null;
   let date = read.date ?? (needsDay ? today : null);
@@ -272,5 +346,6 @@ export function settleQuick(
     startMinute !== null &&
     (date < today || (date === today && startMinute <= nowMinute));
   if (roll > 0 && date === today && gone()) date = shiftDay(today, roll);
-  return { ...read, startMinute, date, past: kind === 'REMINDER' && gone() };
+  const title = once === 'kind' ? read.onceTitle : read.title;
+  return { title, date, startMinute, repeat, once, past: kind === 'REMINDER' && gone() };
 }

@@ -2,6 +2,7 @@
 
 import type { ReactNode } from 'react';
 import { clockText, shiftDay, splitLocal } from './days';
+import { awaited } from './timeline';
 import type { SpaceReminder } from './types';
 import { SHORT_DAY, dayText, say, type Words } from './words';
 
@@ -28,6 +29,7 @@ export function RemindersWidget({
   readonly children: ReactNode;
 }) {
   const waiting = reminders
+    .map(awaited)
     .filter((reminder) => reminder.state !== 'DONE')
     .sort((a, b) => a.at.localeCompare(b.at));
   const dayOf = (day: string) =>
@@ -74,6 +76,9 @@ export function RemindersWidget({
                         : dayOf(day)}
                     </span>
                     <span className="bsp-ltr">{clockText(minute)}</span>
+                    {reminder.repeat ? (
+                      <span>{t[`mySpace.repeat.${reminder.repeat.repeat}`]}</span>
+                    ) : null}
                   </span>
                 </button>
               </li>

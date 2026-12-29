@@ -1,4 +1,10 @@
-export { assertAssetBrandInScope, assertPermission, hasPermission, type AssetActor } from './actor';
+export {
+  assertAssetBrandInScope,
+  assertPermission,
+  assetBrandScopeFilter,
+  hasPermission,
+  type AssetActor,
+} from './actor';
 export * from './errors';
 export {
   ASSETS_CONFIG_DOMAIN,

@@ -306,3 +306,271 @@ describe('PR D — a due note reminder', () => {
     expect(await notificationsFor(author, out.noteId)).toHaveLength(1);
   });
 });
+
+/**
+ * D-632 — ONE THAT REPEATS. A fixed clock far ahead, so each time is exact. The
+ * pass is given that clock, and only this file's rows are due then.
+ */
+describe('D-632 — a reminder that repeats', () => {
+  const ZONE = 'Asia/Riyadh'; // UTC+3, so nine o'clock there is 06:00Z.
+  const nine = (day: string) => new Date(`${day}T06:00:00.000Z`);
+  const at = <T>(now: Date, fn: (service: PersonalNotesService) => Promise<T>) =>
+    withWorkspacePerson(
+      fixtures.a.workspaceId,
+      author,
+      (db) =>
+        fn(
+          new PersonalNotesService({
+            db,
+            workspaceId: fixtures.a.workspaceId,
+            ownerUserId: author,
+            clock: clockAt(now),
+          }),
+        ),
+      { prisma: app },
+    );
+  const sweep = (now: Date, email: RecordingEmail | null = null) =>
+    sendDueNoteReminders(
+      {
+        platform: platform as never,
+        tenant: app,
+        clock: clockAt(now),
+        email,
+        dashboardBaseUrl: 'https://dashboard.example.test',
+      },
+      500,
+    );
+  const row = (noteId: string) =>
+    platform.personalNoteReminder.findFirstOrThrow({ where: { noteId } });
+  const sentTimes = async (noteId: string) => (await notificationsFor(author, noteId)).length;
+  const before = new Date('2031-01-01T00:00:00.000Z');
+
+  /** Every day at nine from 10 January 2031, unless told otherwise. */
+  const repeating = (repeat: 'DAILY' | 'WEEKLY' | 'MONTHLY' = 'DAILY', day = '2031-01-10') =>
+    at(before, async (s) => {
+      const note = await s.create({ title: TITLE, body: BODY });
+      await s.setReminder(note.id, { remindAt: nine(day), timeZone: ZONE, repeat });
+      return note.id;
+    });
+
+  it('comes each time, and once each time', async () => {
+    const id = await repeating();
+    expect(await row(id)).toMatchObject({
+      repeat: 'DAILY',
+      repeatMinute: 540,
+      remindAt: nine('2031-01-10'),
+      nextAt: nine('2031-01-11'),
+    });
+    await sweep(nine('2031-01-10'));
+    await sweep(nine('2031-01-10'));
+    expect(await sentTimes(id)).toBe(1);
+    expect(await row(id)).toMatchObject({ state: 'SENT', nextAt: nine('2031-01-11') });
+    // Not ticked, and the next still comes.
+    await sweep(nine('2031-01-11'));
+    expect(await sentTimes(id)).toBe(2);
+    expect(await row(id)).toMatchObject({
+      state: 'SENT',
+      remindAt: nine('2031-01-11'),
+      nextAt: nine('2031-01-12'),
+    });
+  });
+
+  it('two passes at the same moment send one', async () => {
+    const id = await repeating();
+    await Promise.all([1, 2, 3].map(() => sweep(nine('2031-01-10'))));
+    expect(await sentTimes(id)).toBe(1);
+    await Promise.all([1, 2, 3].map(() => sweep(nine('2031-01-11'))));
+    expect(await sentTimes(id)).toBe(2);
+  });
+
+  it('after days of silence it is sent once, and the next is in the future', async () => {
+    const never = await repeating();
+    const once = await repeating();
+    await platform.personalNoteReminder.updateMany({
+      where: { noteId: never },
+      data: { nextAt: nine('2031-01-11') },
+    });
+    const back = new Date('2031-01-20T12:00:00.000Z');
+    await sweep(back);
+    await sweep(back);
+    await sweep(new Date(back.getTime() + 60_000));
+    for (const id of [never, once]) {
+      expect(await sentTimes(id)).toBe(1);
+      expect(await row(id)).toMatchObject({
+        remindAt: nine('2031-01-20'),
+        nextAt: nine('2031-01-21'),
+        state: 'SENT',
+      });
+    }
+  });
+
+  it('each time has its own email, when emails are on', async () => {
+    const setEmail = (on: boolean) =>
+      withWorkspace(
+        fixtures.a.workspaceId,
+        (db) => setNoteReminderEmail(db, fixtures.a.workspaceId, author, on),
+        { prisma: app },
+      );
+    await setEmail(true);
+    try {
+      const id = await repeating();
+      const email = new RecordingEmail();
+      const mine = () => email.sent.filter((e) => e.message.link?.includes(id)).length;
+      await sweep(nine('2031-01-10'), email);
+      await sweep(nine('2031-01-10'), email);
+      expect(mine()).toBe(1);
+      await sweep(nine('2031-01-15'), email);
+      expect(mine()).toBe(2);
+    } finally {
+      await setEmail(false);
+    }
+  });
+
+  it('Done finishes this time only, and Undo never sends it again', async () => {
+    const id = await repeating();
+    await sweep(nine('2031-01-10'));
+    const noon = new Date('2031-01-10T09:00:00.000Z');
+    expect(await at(noon, (s) => s.markDone(id, nine('2031-01-10')))).toBe(true);
+    expect(await row(id)).toMatchObject({ state: 'DONE', nextAt: nine('2031-01-11') });
+    await at(noon, (s) => s.undoDone(id, nine('2031-01-10')));
+    expect((await row(id)).state).toBe('SENT');
+    await sweep(noon);
+    expect(await sentTimes(id)).toBe(1);
+
+    await at(noon, (s) => s.markDone(id, nine('2031-01-10')));
+    await sweep(nine('2031-01-11'));
+    expect(await sentTimes(id)).toBe(2);
+    // A tick or an Undo from a page opened yesterday does not touch today's.
+    expect(await at(noon, (s) => s.markDone(id, nine('2031-01-10')))).toBe(false);
+    await expect(at(noon, (s) => s.undoDone(id, nine('2031-01-10')))).rejects.toMatchObject({
+      code: 'NOT_FOUND',
+    });
+    expect((await row(id)).state).toBe('SENT');
+  });
+
+  it('ticked before it comes, it does not come; the one after does', async () => {
+    const id = await repeating();
+    await sweep(nine('2031-01-10'));
+    const evening = new Date('2031-01-10T18:00:00.000Z');
+    await at(evening, (s) => s.markDone(id, nine('2031-01-10')));
+    // The next one is the one on show now.
+    expect(await at(evening, (s) => s.markDone(id, nine('2031-01-11')))).toBe(true);
+    await sweep(nine('2031-01-11'));
+    expect(await sentTimes(id)).toBe(1);
+    await sweep(nine('2031-01-12'));
+    expect(await sentTimes(id)).toBe(2);
+
+    // Undone in time, it comes, once.
+    await at(evening, (s) => s.markDone(id, nine('2031-01-13')));
+    await at(evening, (s) => s.undoDone(id, nine('2031-01-13')));
+    await sweep(nine('2031-01-13'));
+    await sweep(nine('2031-01-13'));
+    expect(await sentTimes(id)).toBe(3);
+    expect((await row(id)).nextAt).toEqual(nine('2031-01-14'));
+  });
+
+  it('snoozed past its next time, it comes then, once', async () => {
+    const id = await repeating();
+    await sweep(nine('2031-01-10'));
+    const later = new Date('2031-01-11T07:00:00.000Z'); // an hour after the next
+    await at(nine('2031-01-10'), (s) => s.snooze(id, later));
+    expect(await row(id)).toMatchObject({ remindAt: later, nextAt: nine('2031-01-11') });
+    await sweep(nine('2031-01-11'));
+    await sweep(later);
+    await sweep(new Date('2031-01-11T20:00:00.000Z'));
+    expect(await sentTimes(id)).toBe(2);
+    expect((await row(id)).snoozeCount).toBe(0);
+
+    // Snoozed within its own day, that one and the next are two.
+    const soon = new Date('2031-01-11T21:00:00.000Z');
+    await at(later, (s) => s.snooze(id, soon));
+    await sweep(soon);
+    expect(await sentTimes(id)).toBe(3);
+    await sweep(nine('2031-01-12'));
+    expect(await sentTimes(id)).toBe(4);
+  });
+
+  it('both due at once, after silence, is one', async () => {
+    const id = await repeating();
+    await sweep(nine('2031-01-10'));
+    await at(nine('2031-01-10'), (s) => s.snooze(id, new Date('2031-01-10T08:00:00.000Z')));
+    await sweep(new Date('2031-01-14T12:00:00.000Z'));
+    await sweep(new Date('2031-01-14T12:01:00.000Z'));
+    expect(await sentTimes(id)).toBe(2);
+    expect((await row(id)).nextAt).toEqual(nine('2031-01-15'));
+  });
+
+  it('a new day, time or zone works its next time out again', async () => {
+    const id = await repeating('MONTHLY', '2031-01-31');
+    expect((await row(id)).nextAt).toEqual(nine('2031-02-28'));
+    const set = (remindAt: string, timeZone = ZONE, more = {}) =>
+      at(before, (s) => s.setReminder(id, { remindAt: new Date(remindAt), timeZone, ...more }));
+
+    // Another hour on February's last day: still the 31st of every month.
+    await set('2031-02-28T12:00:00.000Z');
+    expect(await row(id)).toMatchObject({
+      repeat: 'MONTHLY',
+      repeatDate: new Date('2031-01-31T00:00:00.000Z'),
+      repeatMinute: 900,
+      nextAt: new Date('2031-03-31T12:00:00.000Z'),
+    });
+    // Another day: it begins again there.
+    await set('2031-02-15T12:00:00.000Z');
+    expect((await row(id)).nextAt).toEqual(new Date('2031-03-15T12:00:00.000Z'));
+    // Another zone: nine in New York is 14:00Z in winter and 13:00Z in summer.
+    await set('2031-02-15T14:00:00.000Z', 'America/New_York');
+    expect(await row(id)).toMatchObject({
+      repeatMinute: 540,
+      nextAt: new Date('2031-03-15T13:00:00.000Z'),
+    });
+    // Another kind.
+    await set('2031-02-15T14:00:00.000Z', 'America/New_York', { repeat: 'WEEKLY' });
+    expect((await row(id)).nextAt).toEqual(new Date('2031-02-22T14:00:00.000Z'));
+  });
+
+  it('a time the clock skips keeps the hour that was typed', async () => {
+    const id = await repeating();
+    // 02:30 on 9 March 2031 does not exist in New York: it is 03:30 that day.
+    await at(before, (s) =>
+      s.setReminder(id, {
+        remindAt: new Date('2031-03-09T07:30:00.000Z'),
+        timeZone: 'America/New_York',
+        local: '2031-03-09T02:30',
+        repeat: 'DAILY',
+      }),
+    );
+    expect(await row(id)).toMatchObject({
+      repeatMinute: 150,
+      nextAt: new Date('2031-03-10T06:30:00.000Z'),
+    });
+  });
+
+  it('turning repeat off clears all four, and nothing more comes', async () => {
+    const id = await repeating();
+    await at(before, (s) =>
+      s.setReminder(id, { remindAt: nine('2031-01-10'), timeZone: ZONE, repeat: null }),
+    );
+    expect(await row(id)).toMatchObject({
+      repeat: null,
+      repeatDate: null,
+      repeatMinute: null,
+      nextAt: null,
+    });
+    await sweep(nine('2031-01-10'));
+    await sweep(nine('2031-01-12'));
+    expect(await sentTimes(id)).toBe(1);
+  });
+
+  it('a kind there is not is refused, and a done one is still among those to come', async () => {
+    await expect(repeating('YEARLY' as never)).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+    const id = await repeating();
+    await at(before, (s) => s.markDone(id));
+    const open = await at(before, (s) => s.openReminders());
+    expect(open.find((one) => one.noteId === id)?.repeat).toEqual({
+      repeat: 'DAILY',
+      date: '2031-01-10',
+      minute: 540,
+      nextAt: nine('2031-01-11'),
+    });
+  });
+});

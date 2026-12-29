@@ -16,6 +16,7 @@ import {
   deleteNoteAction,
   finishReminderAction,
   loadMonthAction,
+  loadPicturesAction,
   openNoteAction,
   pinNoteAction,
   remindNoteAction,
@@ -42,7 +43,7 @@ import type { QuickItem, QuickKind } from './quick-add';
 import { RemindersWidget } from './reminders-widget';
 import { TasksWidget } from './tasks-widget';
 import { TodayWidget } from './today-widget';
-import { busyDays, dayEntries, type DayEntry } from './timeline';
+import { awaited, busyDays, dayEntries, type DayEntry } from './timeline';
 import type {
   SpaceHabit,
   SpaceItem,
@@ -89,6 +90,10 @@ const inputOf = (item: SpaceItem): SpaceItemInput => ({
   projectId: item.projectId,
 });
 
+/** What Undo sends back of a reminder that repeats: its series, without the next time. */
+const seriesOf = ({ repeat }: SpaceReminder) =>
+  repeat && { repeat: repeat.repeat, date: repeat.date, minute: repeat.minute };
+
 const byKey = <T,>(rows: readonly T[], key: (row: T) => string) =>
   new Map(rows.map((row) => [key(row), row] as const));
 
@@ -100,6 +105,7 @@ export function MySpace({
   seesPosts,
   firstNotes,
   firstProjects,
+  seesMedia,
   firstHabits,
   personId,
   savedLayout,
@@ -117,6 +123,8 @@ export function MySpace({
   readonly seesPosts: boolean;
   readonly firstNotes: readonly SpaceNote[];
   readonly firstProjects: readonly SpaceProject[];
+  /** May they read Media, and so put its pictures on a project? */
+  readonly seesMedia: boolean;
   readonly firstHabits: readonly SpaceHabit[];
   /** Whose focus timer this browser is to show. */
   readonly personId: string;
@@ -422,7 +430,8 @@ export function MySpace({
         remindNoteAction(
           locale,
           from.noteId,
-          { at: from.at, timeZone: from.timeZone },
+          // The whole series as it was, not only this time of it.
+          { at: from.at, timeZone: from.timeZone, repeat: seriesOf(from) },
           // Only while it is still where the move put it.
           movedTo,
         ),
@@ -483,7 +492,7 @@ export function MySpace({
 
   // --- one line of text ----------------------------------------------------------
   const quickAdd = async (kind: QuickKind, item: QuickItem): Promise<boolean> => {
-    const { title, date, startMinute } = item;
+    const { title, date, startMinute, repeat } = item;
     const added = await whileBusy(async () => {
       if (kind !== 'REMINDER') {
         const result = await ask(() =>
@@ -493,7 +502,9 @@ export function MySpace({
         return result.ok;
       }
       const local = `${date ?? today}T${clockText(startMinute ?? 0)}`;
-      const result = await ask(() => addReminderAction(locale, { title, local, timeZone: zone }));
+      const result = await ask(() =>
+        addReminderAction(locale, { title, local, timeZone: zone, repeat }),
+      );
       if (!result.ok) return false;
       takeNote(result.value);
       void refreshNotes(search);
@@ -510,9 +521,16 @@ export function MySpace({
   };
   const doneReminder = async (reminder: SpaceReminder) => {
     const result = await whileBusy(() =>
-      ask(() => finishReminderAction(locale, reminder.noteId, 'done')),
+      ask(() => finishReminderAction(locale, reminder.noteId, 'done', reminder.at)),
     );
-    if (!result.ok) return;
+    if (!result.ok) {
+      // It has moved on since the page was opened: show it as it is now.
+      if (result.reason === 'moved') {
+        const now = await openNoteAction(locale, reminder.noteId).catch(() => null);
+        if (now?.ok) takeNote(now.value.note);
+      }
+      return;
+    }
     takeNote(result.value);
     // The row takes the keyboard's place with it: on to the next, or to the line that adds one.
     requestAnimationFrame(() => {
@@ -620,7 +638,7 @@ export function MySpace({
   const opened = folder?.id ? (projects.byId.get(folder.id) ?? null) : null;
   const newNote = () => setOpen({ text: null, note: null });
 
-  const waiting = open?.note?.reminder;
+  const waiting = open?.note?.reminder ? awaited(open.note.reminder) : null;
   return (
     <>
       <FocusClock store={focus} t={t} />
@@ -870,6 +888,13 @@ export function MySpace({
           onDelete={() => {
             if (opened) void deleteProject(opened.id);
           }}
+          loadMedia={
+            seesMedia ? (query, cursor) => loadPicturesAction(locale, query, cursor) : null
+          }
+          onSavePictures={async (assetIds) =>
+            opened !== null &&
+            (await whileBusy(() => projects.savePictures(opened.id, assetIds))) !== null
+          }
           onSaveLink={async (linkId, input) =>
             opened !== null &&
             (await whileBusy(() => projects.saveLink(opened.id, linkId, input))) !== null
@@ -927,15 +952,15 @@ export function MySpace({
           onDelete={() => {
             if (open.note) void deleteNote(open.note.id);
           }}
-          onRemind={(local) =>
+          onRemind={(local, repeat) =>
             void onNote(
-              (id) => remindNoteAction(locale, id, { local, timeZone: zone }),
+              (id) => remindNoteAction(locale, id, { local, timeZone: zone, repeat }),
               'myNotes.outcome.reminder-set',
             )
           }
           onFinish={(how) =>
             void onNote(
-              (id) => finishReminderAction(locale, id, how),
+              (id) => finishReminderAction(locale, id, how, waiting?.at),
               how === 'done' ? 'myNotes.outcome.reminder-done' : 'myNotes.outcome.reminder-cleared',
             )
           }

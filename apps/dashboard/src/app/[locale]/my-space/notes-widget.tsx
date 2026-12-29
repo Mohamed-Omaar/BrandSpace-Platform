@@ -2,6 +2,8 @@
 
 import { useState } from 'react';
 import { BellIcon, Dialog } from '@brandspace/ui';
+import { REPEATS, type Repeat } from '@brandspace/shared/repeat';
+import { awaited } from './timeline';
 import type { SpaceNote, SpaceNoteText, SpaceReminder } from './types';
 import { say, type Words } from './words';
 
@@ -15,8 +17,9 @@ export function reminderText(
   t: Words,
   locale: string,
   zone: string,
-  reminder: Pick<SpaceReminder, 'at' | 'state'>,
+  given: Pick<SpaceReminder, 'at' | 'state' | 'repeat'>,
 ): string {
+  const reminder = awaited(given);
   if (reminder.state === 'DONE') return t['myNotes.reminder.done'] ?? '';
   const time = new Intl.DateTimeFormat(locale === 'ar' ? 'ar-u-nu-latn' : 'en-US', {
     day: 'numeric',
@@ -26,9 +29,11 @@ export function reminderText(
     hourCycle: 'h23',
     timeZone: zone,
   }).format(new Date(reminder.at));
-  return say(t, reminder.state === 'SENT' ? 'myNotes.reminder.sent' : 'myNotes.reminder.at', {
+  const text = say(t, reminder.state === 'SENT' ? 'myNotes.reminder.sent' : 'myNotes.reminder.at', {
     time,
   });
+  const every = reminder.repeat ? t[`mySpace.repeat.${reminder.repeat.repeat}`] : null;
+  return every ? `${text} · ${every}` : text;
 }
 
 export function NotesWidget({
@@ -134,12 +139,13 @@ export function NoteDialog({
   readonly onClose: () => void;
   readonly onPin: (pinned: boolean) => void;
   readonly onDelete: () => void;
-  readonly onRemind: (local: string) => void;
+  readonly onRemind: (local: string, repeat: Repeat | null) => void;
   readonly onFinish: (how: 'done' | 'clear') => void;
 }) {
   const [title, setTitle] = useState(text?.title ?? '');
   const [body, setBody] = useState(text?.body ?? '');
   const [when, setWhen] = useState(reminderLocal);
+  const [repeat, setRepeat] = useState<Repeat | null>(note?.reminder?.repeat?.repeat ?? null);
   const changed = title !== (text?.title ?? '') || body !== (text?.body ?? '');
   const empty = title.trim() === '' && body.trim() === '';
   const leave = () => {
@@ -230,7 +236,7 @@ export function NoteDialog({
           className="bsp-ms-form bsp-ms-remind"
           onSubmit={(event) => {
             event.preventDefault();
-            if (when) onRemind(when);
+            if (when) onRemind(when, repeat);
           }}
         >
           <label className="bsp-lbl" htmlFor="my-space-note-when">
@@ -246,6 +252,22 @@ export function NoteDialog({
               onChange={(event) => setWhen(event.target.value)}
               data-testid="my-space-note-when"
             />
+            <select
+              className="bs-control"
+              value={repeat ?? ''}
+              onChange={(event) =>
+                setRepeat(REPEATS.find((value) => value === event.target.value) ?? null)
+              }
+              aria-label={t['mySpace.repeat.label']}
+              data-testid="my-space-note-repeat"
+            >
+              <option value="">{t['mySpace.repeat.none']}</option>
+              {REPEATS.map((value) => (
+                <option key={value} value={value}>
+                  {t[`mySpace.repeat.${value}`]}
+                </option>
+              ))}
+            </select>
             <button
               type="submit"
               className="bsp-btn bsp-sm bsp-sec"

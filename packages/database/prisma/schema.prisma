@@ -333,14 +333,15 @@ model User {
   creativeGenerationJobs CreativeGenerationJob[]
 
   // PR D (D-607): the person's private notes and their reminders.
-  personalNotes         PersonalNote[]
-  personalNoteReminders PersonalNoteReminder[]
-  personalItems         PersonalItem[]
-  personalSpaceLayouts  PersonalSpaceLayout[]
-  personalProjects      PersonalProject[]
-  personalProjectLinks  PersonalProjectLink[]
-  personalHabits        PersonalHabit[]
-  personalHabitDays     PersonalHabitDay[]
+  personalNotes           PersonalNote[]
+  personalNoteReminders   PersonalNoteReminder[]
+  personalItems           PersonalItem[]
+  personalSpaceLayouts    PersonalSpaceLayout[]
+  personalProjects        PersonalProject[]
+  personalProjectPictures PersonalProjectPicture[]
+  personalProjectLinks    PersonalProjectLink[]
+  personalHabits          PersonalHabit[]
+  personalHabitDays       PersonalHabitDay[]
 
   @@index([status])
   @@map("user")
@@ -602,14 +603,15 @@ model Workspace {
   creativeGenerationJobs CreativeGenerationJob[]
 
   // PR D (D-607): each person's private notes here, and their reminders.
-  personalNotes         PersonalNote[]
-  personalNoteReminders PersonalNoteReminder[]
-  personalItems         PersonalItem[]
-  personalSpaceLayouts  PersonalSpaceLayout[]
-  personalProjects      PersonalProject[]
-  personalProjectLinks  PersonalProjectLink[]
-  personalHabits        PersonalHabit[]
-  personalHabitDays     PersonalHabitDay[]
+  personalNotes           PersonalNote[]
+  personalNoteReminders   PersonalNoteReminder[]
+  personalItems           PersonalItem[]
+  personalSpaceLayouts    PersonalSpaceLayout[]
+  personalProjects        PersonalProject[]
+  personalProjectPictures PersonalProjectPicture[]
+  personalProjectLinks    PersonalProjectLink[]
+  personalHabits          PersonalHabit[]
+  personalHabitDays       PersonalHabitDay[]
 
   @@index([status])
   @@index([ownerUserId])
@@ -2757,10 +2759,12 @@ model Asset {
   /// would answer "does this folder id exist anywhere" for free.
   folder          AssetFolder? @relation(fields: [workspaceId, folderId], references: [workspaceId, id], onDelete: Restrict, onUpdate: NoAction, map: "asset_folder_fkey")
 
-  versions       AssetVersion[]
-  derivatives    AssetDerivative[]
-  uploadSessions AssetUploadSession[]
-  processingJobs AssetProcessingJob[]
+  versions         AssetVersion[]
+  derivatives      AssetDerivative[]
+  uploadSessions   AssetUploadSession[]
+  /// D-632 — the projects people keep this picture on. Private: never listed as a use.
+  personalPictures PersonalProjectPicture[]
+  processingJobs   AssetProcessingJob[]
 
   /// DUPLICATE PROTECTION. docs/DATABASE.md §4.6 asks for
   /// `(workspaceId, checksumSha256)` "for dedupe"; it is a UNIQUE constraint
@@ -6924,21 +6928,28 @@ model PersonalNote {
 }
 
 model PersonalNoteReminder {
-  id          String    @id @default(uuid()) @db.Uuid
-  workspaceId String    @db.Uuid
-  ownerUserId String    @db.Uuid
-  noteId      String    @db.Uuid
+  id           String    @id @default(uuid()) @db.Uuid
+  workspaceId  String    @db.Uuid
+  ownerUserId  String    @db.Uuid
+  noteId       String    @db.Uuid
   /// The instant, from the local date and time chosen in `timeZone`.
-  remindAt    DateTime  @db.Timestamptz(6)
-  timeZone    String
+  remindAt     DateTime  @db.Timestamptz(6)
+  timeZone     String
   /// PENDING, SENT or DONE (CHECK). Snooze moves `remindAt` back to PENDING.
-  state       String    @default("PENDING")
-  sentAt      DateTime? @db.Timestamptz(6)
-  emailSentAt DateTime? @db.Timestamptz(6)
-  doneAt      DateTime? @db.Timestamptz(6)
-  snoozeCount Int       @default(0)
-  createdAt   DateTime  @default(now()) @db.Timestamptz(6)
-  updatedAt   DateTime  @default(now()) @updatedAt @db.Timestamptz(6)
+  state        String    @default("PENDING")
+  sentAt       DateTime? @db.Timestamptz(6)
+  emailSentAt  DateTime? @db.Timestamptz(6)
+  doneAt       DateTime? @db.Timestamptz(6)
+  snoozeCount  Int       @default(0)
+  /// D-632 — DAILY, WEEKLY or MONTHLY (CHECK), or null. These four are all set
+  /// or all null (CHECK). `repeatDate` and `repeatMinute` are the first time as
+  /// typed, with no zone; `nextAt` is the next time after `remindAt`.
+  repeat       String?
+  repeatDate   DateTime? @db.Date
+  repeatMinute Int?
+  nextAt       DateTime? @db.Timestamptz(6)
+  createdAt    DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt    DateTime  @default(now()) @updatedAt @db.Timestamptz(6)
 
   workspace Workspace    @relation(fields: [workspaceId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "personal_note_reminder_workspace_fkey")
   owner     User         @relation(fields: [ownerUserId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "personal_note_reminder_owner_fkey")
@@ -7024,10 +7035,11 @@ model PersonalProject {
   createdAt   DateTime  @default(now()) @db.Timestamptz(6)
   updatedAt   DateTime  @default(now()) @updatedAt @db.Timestamptz(6)
 
-  workspace Workspace             @relation(fields: [workspaceId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "personal_project_workspace_fkey")
-  owner     User                  @relation(fields: [ownerUserId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "personal_project_owner_fkey")
+  workspace Workspace                @relation(fields: [workspaceId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "personal_project_workspace_fkey")
+  owner     User                     @relation(fields: [ownerUserId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "personal_project_owner_fkey")
   links     PersonalProjectLink[]
   items     PersonalItem[]
+  pictures  PersonalProjectPicture[]
 
   @@unique([workspaceId, ownerUserId, id], map: "personal_project_workspaceId_ownerUserId_id_key")
   @@index([ownerUserId], map: "personal_project_ownerUserId_idx")
@@ -7054,6 +7066,32 @@ model PersonalProjectLink {
   @@index([workspaceId, ownerUserId, projectId, position], map: "personal_project_link_order_idx")
   @@index([ownerUserId], map: "personal_project_link_ownerUserId_idx")
   @@map("personal_project_link")
+}
+
+/// D-632 — a picture in Media, put on a project. Only the link is kept: an
+/// archived or deleted file keeps its row, so every read asks whether the person
+/// may see the file now.
+model PersonalProjectPicture {
+  workspaceId String   @db.Uuid
+  ownerUserId String   @db.Uuid
+  projectId   String   @db.Uuid
+  assetId     String   @db.Uuid
+  /// 0 to 11 (CHECK). 0, 1 and 2 stand on the folder.
+  position    Int
+  createdAt   DateTime @default(now()) @db.Timestamptz(6)
+
+  workspace Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "personal_project_picture_workspace_fkey")
+  owner     User            @relation(fields: [ownerUserId], references: [id], onDelete: Cascade, onUpdate: Cascade, map: "personal_project_picture_owner_fkey")
+  project   PersonalProject @relation(fields: [workspaceId, ownerUserId, projectId], references: [workspaceId, ownerUserId, id], onDelete: Cascade, onUpdate: NoAction, map: "personal_project_picture_project_fkey")
+  asset     Asset           @relation(fields: [workspaceId, assetId], references: [workspaceId, id], onDelete: Cascade, onUpdate: NoAction, map: "personal_project_picture_asset_fkey")
+
+  @@id([workspaceId, ownerUserId, projectId, assetId], map: "personal_project_picture_pkey")
+  /// DEFERRABLE in the database, so never `skipDuplicates` here: ON CONFLICT
+  /// cannot use a deferrable constraint.
+  @@unique([workspaceId, ownerUserId, projectId, position], map: "personal_project_picture_position_key")
+  @@index([ownerUserId], map: "personal_project_picture_ownerUserId_idx")
+  @@index([workspaceId, assetId], map: "personal_project_picture_asset_idx")
+  @@map("personal_project_picture")
 }
 
 model PersonalHabit {

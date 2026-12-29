@@ -6,12 +6,15 @@ import {
   PersonalProjectsService,
   PersonalSpaceService,
 } from '@brandspace/collaboration';
-import { requireWorkspace, type WorkspaceSession } from './customer-context';
+import { holdsPermission, requireWorkspace, type WorkspaceSession } from './customer-context';
 
 /**
  * PR D (D-609) — THE ONLY DOOR TO A PERSON'S PRIVATE DATA IN THE DASHBOARD:
  * their notes, since D-628 their My Space items and page layout, and since
  * D-629 their projects and habits.
+ *
+ * WHAT THEY MAY SEE IN MEDIA (D-632) comes from the same session: a project's
+ * pictures are read with `assets.read` and the member's brand scope each time.
  *
  * Owner condition 4: `app.user_id` is set ONLY here, and only from the
  * SIGNED-IN SESSION — `requireWorkspace` resolves the customer from the
@@ -42,7 +45,13 @@ export async function inPersonalSpace<T>(
       {
         notes: new PersonalNotesService(options),
         space: new PersonalSpaceService(options),
-        projects: new PersonalProjectsService(options),
+        projects: new PersonalProjectsService({
+          ...options,
+          media: {
+            mayRead: holdsPermission(session.workspace, 'assets.read'),
+            brandScope: session.workspace.brandScope,
+          },
+        }),
         habits: new PersonalHabitsService(options),
       },
       session,
