@@ -2321,3 +2321,15 @@ the credits charged, `attachedAt` and a `failureReason` key.
   privilege, no audit event.
 - **The layout's stored form.** `layout` keeps the version 1 form (three widgets), which the release
   before stage 2 reads, and the whole version 2 layout under `v2` (`storedSpaceLayout`).
+
+**Pictures and repeating (D-632).** Migration `20261229090000_my_space_pictures_repeats`, additive only.
+
+- **`personal_project_picture`** — `projectId`, `assetId`, `position` (0 to 11, CHECK); the link only.
+  The key is (`workspaceId`, `ownerUserId`, `projectId`, `assetId`). One picture a place, by a unique
+  key that is **DEFERRABLE INITIALLY IMMEDIATE**, so one statement can swap two; `ON CONFLICT` cannot
+  use it. The asset's foreign key is on (`workspaceId`, `id`). Same RLS, grants and cascades as above.
+  An archived or deleted asset keeps its row, so `PersonalProjectsService` filters on every read.
+- **`personal_note_reminder`** gains `repeat` (DAILY, WEEKLY or MONTHLY), `repeatDate`,
+  `repeatMinute` (0 to 1439) and `nextAt`, all set or all null (CHECK). The day and the minute are the
+  first time as typed, with no zone; `nextAt` is the next time after `remindAt`, and what the sweep
+  looks for.

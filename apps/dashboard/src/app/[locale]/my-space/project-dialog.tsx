@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { ChevronDownIcon, CloseIcon, Dialog, PencilIcon, PrototypeIcon } from '@brandspace/ui';
 import { webAddress, webHost } from '@brandspace/collaboration/web-address';
+import { PicturePicker, Pictures, type LoadMedia } from './pictures';
 import { ProgressBar } from './projects-widget';
 import {
   PROJECT_COLOURS,
@@ -31,9 +32,11 @@ export function ProjectDialog({
   undo,
   locale,
   t,
+  loadMedia,
   onSave,
   onClose,
   onDelete,
+  onSavePictures,
   onSaveLink,
   onDeleteLink,
   onOrderLinks,
@@ -48,9 +51,12 @@ export function ProjectDialog({
   readonly undo: { readonly message: string; readonly run: () => void } | null;
   readonly locale: string;
   readonly t: Words;
+  /** Null for someone who may not read Media. */
+  readonly loadMedia: LoadMedia | null;
   readonly onSave: (input: SpaceProjectInput) => Asked;
   readonly onClose: () => void;
   readonly onDelete: () => void;
+  readonly onSavePictures: (assetIds: readonly string[]) => Asked;
   readonly onSaveLink: (linkId: string | null, input: Omit<SpaceLink, 'id'>) => Asked;
   readonly onDeleteLink: (linkId: string) => void;
   readonly onOrderLinks: (linkIds: readonly string[]) => void;
@@ -60,53 +66,98 @@ export function ProjectDialog({
 }) {
   const [editing, setEditing] = useState(project === null);
   const form = editing || project === null;
+  /** The pictures ticked while choosing; null when not choosing. */
+  const [picking, setPicking] = useState<readonly string[] | null>(null);
+  const content = useRef<HTMLDivElement | null>(null);
+  const picked = () => {
+    setPicking(null);
+    requestAnimationFrame(() =>
+      content.current
+        ?.querySelector<HTMLElement>('[data-testid="my-space-pick-pictures"]')
+        ?.focus(),
+    );
+  };
   const done = tasks.filter((task) => task.doneAt !== null).length;
   return (
     <Dialog
       open
       onClose={onClose}
-      title={project ? project.name : (t['mySpace.projects.new'] ?? '')}
+      title={
+        picking
+          ? (t['mySpace.pictures.pick'] ?? '')
+          : project
+            ? project.name
+            : (t['mySpace.projects.new'] ?? '')
+      }
       closeLabel={t['common.close'] ?? ''}
       testId="my-space-project-dialog"
       footer={
-        <>
-          {project ? (
+        picking ? (
+          <>
             <button
               type="button"
-              className="bsp-btn bsp-sm bsp-ghost bsp-danger"
-              onClick={onDelete}
-              disabled={busy}
-              data-testid="my-space-project-delete"
+              className="bsp-btn bsp-sm bsp-ghost"
+              onClick={picked}
+              data-testid="my-space-pictures-cancel"
             >
-              {t['mySpace.item.delete']}
+              {t['common.cancel']}
             </button>
-          ) : null}
-          {form ? (
             <button
-              key="save"
-              type="submit"
-              form="my-space-project-form"
+              type="button"
               className="bsp-btn bsp-sm bsp-pur"
               disabled={busy}
-              data-testid="my-space-project-save"
+              onClick={() => {
+                void onSavePictures(picking).then((saved) => {
+                  if (saved) picked();
+                });
+              }}
+              data-testid="my-space-pictures-save"
             >
-              {t['common.save']}
+              {say(t, 'mySpace.pictures.use', { count: picking.length })}
             </button>
-          ) : (
-            <button
-              key="edit"
-              type="button"
-              className="bsp-btn bsp-sm bsp-sec"
-              onClick={() => setEditing(true)}
-              data-testid="my-space-project-edit"
-            >
-              {t['mySpace.projects.edit']}
-            </button>
-          )}
-        </>
+          </>
+        ) : (
+          <>
+            {project ? (
+              <button
+                type="button"
+                className="bsp-btn bsp-sm bsp-ghost bsp-danger"
+                onClick={onDelete}
+                disabled={busy}
+                data-testid="my-space-project-delete"
+              >
+                {t['mySpace.item.delete']}
+              </button>
+            ) : null}
+            {form ? (
+              <button
+                key="save"
+                type="submit"
+                form="my-space-project-form"
+                className="bsp-btn bsp-sm bsp-pur"
+                disabled={busy}
+                data-testid="my-space-project-save"
+              >
+                {t['common.save']}
+              </button>
+            ) : (
+              <button
+                key="edit"
+                type="button"
+                className="bsp-btn bsp-sm bsp-sec"
+                onClick={() => setEditing(true)}
+                data-testid="my-space-project-edit"
+              >
+                {t['mySpace.projects.edit']}
+              </button>
+            )}
+          </>
+        )
       }
     >
-      {form ? (
+      {picking && loadMedia ? (
+        <PicturePicker chosen={picking} onChosen={setPicking} load={loadMedia} t={t} />
+      ) : form ? (
         <ProjectForm
           project={project}
           t={t}
@@ -117,7 +168,7 @@ export function ProjectDialog({
           }}
         />
       ) : (
-        <div className="bsp-ms-project" data-colour={project.colour}>
+        <div ref={content} className="bsp-ms-project" data-colour={project.colour}>
           {project.goal ? (
             <p className="bsp-ms-goal" dir="auto" data-testid="my-space-project-goal">
               {project.goal}
@@ -129,6 +180,21 @@ export function ProjectDialog({
             </p>
           ) : null}
           {undo ? <UndoLine key={undo.message} undo={undo} t={t} /> : null}
+          {loadMedia ? (
+            <Pictures
+              pictures={project.pictures}
+              busy={busy}
+              t={t}
+              onPick={() => setPicking(project.pictures.map((picture) => picture.assetId))}
+              onRemove={(assetId) =>
+                onSavePictures(
+                  project.pictures
+                    .map((picture) => picture.assetId)
+                    .filter((other) => other !== assetId),
+                )
+              }
+            />
+          ) : null}
           <Links
             links={project.links}
             busy={busy}

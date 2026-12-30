@@ -1,3 +1,4 @@
+import { repeatsAround } from '@brandspace/shared/repeat';
 import { splitLocal } from './days';
 import type { SpaceItem, SpacePost, SpaceProject, SpaceReminder } from './types';
 
@@ -24,7 +25,12 @@ export type DayEntry = {
   readonly minutes: number;
 } & (
   | { readonly type: 'item'; readonly item: SpaceItem }
-  | { readonly type: 'reminder'; readonly reminder: SpaceReminder }
+  | {
+      readonly type: 'reminder';
+      readonly reminder: SpaceReminder;
+      /** A later time of one that repeats (D-632): shown, and never dragged. */
+      readonly coming: boolean;
+    }
   /** The day a project is to be reached by (D-629): any time that day. */
   | { readonly type: 'project'; readonly project: SpaceProject }
   | {
@@ -34,6 +40,30 @@ export type DayEntry = {
       readonly workspaceTime: string | null;
     }
 );
+
+/**
+ * The reminder the person is waiting for (D-632): the next time of one that
+ * repeats, once this one is done, or put off until after it.
+ */
+export function awaited<T extends Pick<SpaceReminder, 'at' | 'state' | 'repeat'>>(reminder: T): T {
+  const next = reminder.repeat?.nextAt;
+  if (!next) return reminder;
+  const passed = reminder.state === 'PENDING' && reminder.at >= next;
+  return reminder.state === 'DONE' || passed
+    ? { ...reminder, at: next, state: 'PENDING' }
+    : reminder;
+}
+
+/** The later time of a repeating reminder that falls on `day` on the person's clock, or null. */
+function comingOn(
+  { repeat, timeZone }: SpaceReminder,
+  day: string,
+  localOf: (at: string) => string,
+): string | null {
+  if (!repeat) return null;
+  const times = repeatsAround(repeat, timeZone, day).map((at) => at.toISOString());
+  return times.find((at) => at >= repeat.nextAt && localOf(at).startsWith(day)) ?? null;
+}
 
 /** Everything on `day`, in time order. */
 export function dayEntries(
@@ -59,16 +89,21 @@ export function dayEntries(
     });
   }
   for (const reminder of data.reminders) {
-    const local = splitLocal(localOf(reminder.at));
-    if (local.day !== day) continue;
-    entries.push({
-      type: 'reminder',
-      key: `reminder-${reminder.noteId}`,
-      title: reminder.title,
-      minute: local.minute,
-      minutes: 0,
-      reminder,
-    });
+    const later = comingOn(reminder, day, localOf);
+    const put = (shown: SpaceReminder, coming: boolean) =>
+      entries.push({
+        type: 'reminder',
+        key: `reminder-${reminder.noteId}${coming ? '-next' : ''}`,
+        title: reminder.title,
+        minute: splitLocal(localOf(shown.at)).minute,
+        minutes: 0,
+        reminder: shown,
+        coming,
+      });
+    // Put off past its next time, it comes then and not twice.
+    const superseded = reminder.state === 'PENDING' && awaited(reminder) !== reminder;
+    if (!superseded && localOf(reminder.at).startsWith(day)) put(reminder, false);
+    if (later) put({ ...reminder, at: later, state: 'PENDING' }, true);
   }
   for (const post of data.posts) {
     const text = localOf(post.at);
@@ -149,11 +184,16 @@ export function entryWidth(entry: DayEntry, hourPx: number): number {
 export function busyDays(
   data: Parameters<typeof dayEntries>[1],
   localOf: (at: string) => string,
-): ReadonlySet<string> {
-  return new Set([
+): Pick<ReadonlySet<string>, 'has'> {
+  const days = new Set([
     ...data.items.flatMap((item) => (item.date ? [item.date] : [])),
     ...data.reminders.map((reminder) => localOf(reminder.at).slice(0, 10)),
     ...data.posts.map((post) => localOf(post.at).slice(0, 10)),
     ...data.projects.flatMap((project) => (project.goalDate ? [project.goalDate] : [])),
   ]);
+  const repeating = data.reminders.filter((reminder) => reminder.repeat !== null);
+  return {
+    has: (day) =>
+      days.has(day) || repeating.some((reminder) => comingOn(reminder, day, localOf) !== null),
+  };
 }

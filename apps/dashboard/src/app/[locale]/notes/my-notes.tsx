@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { formatLocalTime } from '@brandspace/content';
+import { REPEATS } from '@brandspace/shared/repeat';
 import type { PersonalNoteView } from '@brandspace/collaboration';
 import { inPersonalNotes } from '../../../server/personal-notes-context';
 import { CustomerBanner } from '../../../components/workspace-shell';
@@ -64,8 +65,16 @@ export async function MyNotes({
     ? null
     : (notes.find((note) => note.id === requested) ?? (requested ? null : notes[0]) ?? null);
 
+  /** The time waited for: a repeating one that is done, or put off past it, comes next (D-632). */
+  const waitedFor = ({ reminder }: PersonalNoteView) => {
+    const next = reminder?.repeat?.nextAt;
+    if (!reminder || !next) return reminder;
+    return reminder.state === 'DONE' || (reminder.state === 'PENDING' && reminder.remindAt >= next)
+      ? { ...reminder, remindAt: next, state: 'PENDING' as const }
+      : reminder;
+  };
   const when = (note: PersonalNoteView): string | null => {
-    const reminder = note.reminder;
+    const reminder = waitedFor(note);
     if (!reminder) return null;
     return new Intl.DateTimeFormat(locale === 'ar' ? 'ar-u-nu-latn' : 'en-US', {
       dateStyle: 'medium',
@@ -79,7 +88,7 @@ export async function MyNotes({
     `/${locale}/notes?${new URLSearchParams({ tab: 'mine', ...(search ? { q: search } : {}), ...params }).toString()}`;
 
   const reminderPill = (note: PersonalNoteView) => {
-    const reminder = note.reminder;
+    const reminder = waitedFor(note);
     if (!reminder) return null;
     const time = when(note) ?? '';
     if (reminder.state === 'DONE') {
@@ -91,9 +100,12 @@ export async function MyNotes({
           '{time}',
           time,
         )}
+        {reminder.repeat ? ` · ${t(`mySpace.repeat.${reminder.repeat.repeat}`)}` : null}
       </span>
     );
   };
+
+  const waiting = chosen ? waitedFor(chosen) : null;
 
   const hidden = (note: PersonalNoteView) => (
     <>
@@ -264,13 +276,28 @@ export async function MyNotes({
                         name="remindAt"
                         required
                         defaultValue={
-                          chosen.reminder && chosen.reminder.state === 'PENDING'
-                            ? formatLocalTime(chosen.reminder.remindAt, chosen.reminder.timeZone)
+                          waiting?.state === 'PENDING'
+                            ? formatLocalTime(waiting.remindAt, waiting.timeZone)
                             : ''
                         }
                         className="bs-control"
                         data-testid="my-note-remind-at"
                       />
+                      <select
+                        key={chosen.reminder?.repeat?.repeat ?? 'none'}
+                        name="repeat"
+                        defaultValue={chosen.reminder?.repeat?.repeat ?? ''}
+                        className="bs-control"
+                        aria-label={t('mySpace.repeat.label')}
+                        data-testid="my-note-repeat"
+                      >
+                        <option value="">{t('mySpace.repeat.none')}</option>
+                        {REPEATS.map((value) => (
+                          <option key={value} value={value}>
+                            {t(`mySpace.repeat.${value}`)}
+                          </option>
+                        ))}
+                      </select>
                       <SubmitButton
                         className="bsp-btn bsp-sm bsp-sec"
                         data-testid="my-note-remind-set"
@@ -306,6 +333,11 @@ export async function MyNotes({
                           </form>
                           <form action={markPersonalReminderDoneAction}>
                             {hidden(chosen)}
+                            <input
+                              type="hidden"
+                              name="at"
+                              value={(waiting ?? chosen.reminder).remindAt.toISOString()}
+                            />
                             <SubmitButton
                               className="bsp-btn bsp-sm bsp-ghost"
                               data-testid="my-note-done"

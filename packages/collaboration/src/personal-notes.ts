@@ -1,5 +1,14 @@
 import type { TenantScopedClient } from '@brandspace/database';
 import { AppError, systemClock, type Clock } from '@brandspace/shared';
+import {
+  REPEATS,
+  nextRepeat,
+  repeatsOn,
+  type Repeat,
+  type RepeatSeries,
+} from '@brandspace/shared/repeat';
+import { formatLocalTime, parseLocalTime } from '@brandspace/shared/timezone';
+import { dayOf, dayText } from './personal-values';
 
 /**
  * PR D (D-609) — A PERSON'S OWN NOTES, AND THEIR REMINDERS.
@@ -28,12 +37,27 @@ export const PERSONAL_NOTE_LIST_MAX = 200;
 
 export type ReminderState = 'PENDING' | 'SENT' | 'DONE';
 
+/** A reminder that repeats (D-632): its series, and the next time after `remindAt`. */
+export interface PersonalReminderRepeat extends RepeatSeries {
+  readonly nextAt: Date;
+}
+
+export interface PersonalReminderInput {
+  readonly remindAt: Date;
+  readonly timeZone: string;
+  /** `YYYY-MM-DDTHH:mm` as typed, when it was typed: a time the clock skips keeps its own hour. */
+  readonly local?: string;
+  /** Null turns repeating off; left out, it stays as it is. A whole series is for Undo. */
+  readonly repeat?: Repeat | RepeatSeries | null;
+}
+
 export interface PersonalNoteReminderView {
   readonly id: string;
   readonly remindAt: Date;
   readonly timeZone: string;
   readonly state: ReminderState;
   readonly snoozeCount: number;
+  readonly repeat: PersonalReminderRepeat | null;
 }
 
 export interface PersonalNoteView {
@@ -53,6 +77,7 @@ export interface PersonalReminderEntry {
   readonly remindAt: Date;
   readonly timeZone: string;
   readonly state: ReminderState;
+  readonly repeat: PersonalReminderRepeat | null;
 }
 
 export interface PersonalNotesOptions {
@@ -87,6 +112,42 @@ function cleanText(input: { title?: unknown; body?: unknown }): { title: string;
   return { title, body };
 }
 
+const REPEAT_SELECT = {
+  repeat: true,
+  repeatDate: true,
+  repeatMinute: true,
+  nextAt: true,
+} as const;
+
+interface RepeatRow {
+  readonly repeat: string | null;
+  readonly repeatDate: Date | null;
+  readonly repeatMinute: number | null;
+  readonly nextAt: Date | null;
+}
+
+/** The four columns are all set or all null (CHECK). */
+export function reminderRepeatOf(row: RepeatRow): PersonalReminderRepeat | null {
+  const { repeat, repeatDate, repeatMinute, nextAt } = row;
+  if (repeat === null || !repeatDate || repeatMinute === null || !nextAt) return null;
+  return { repeat: repeat as Repeat, date: dayText(repeatDate), minute: repeatMinute, nextAt };
+}
+
+const NO_REPEAT = { repeat: null, repeatDate: null, repeatMinute: null, nextAt: null } as const;
+
+function repeatColumns(series: RepeatSeries, timeZone: string, after: Date) {
+  const repeatDate = dayOf(series.date);
+  const { repeat, minute } = series;
+  if (!REPEATS.includes(repeat) || !repeatDate) throw invalid('repeat');
+  if (!Number.isInteger(minute) || minute < 0 || minute > 1439) throw invalid('repeat');
+  return {
+    repeat,
+    repeatDate,
+    repeatMinute: minute,
+    nextAt: nextRepeat(series, timeZone, after),
+  };
+}
+
 const NOTE_SELECT = {
   id: true,
   title: true,
@@ -95,7 +156,14 @@ const NOTE_SELECT = {
   createdAt: true,
   updatedAt: true,
   reminders: {
-    select: { id: true, remindAt: true, timeZone: true, state: true, snoozeCount: true },
+    select: {
+      id: true,
+      remindAt: true,
+      timeZone: true,
+      state: true,
+      snoozeCount: true,
+      ...REPEAT_SELECT,
+    },
     take: 1,
   },
 } as const;
@@ -107,13 +175,15 @@ type NoteRow = {
   pinnedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
-  reminders: Array<{
-    id: string;
-    remindAt: Date;
-    timeZone: string;
-    state: string;
-    snoozeCount: number;
-  }>;
+  reminders: Array<
+    RepeatRow & {
+      id: string;
+      remindAt: Date;
+      timeZone: string;
+      state: string;
+      snoozeCount: number;
+    }
+  >;
 };
 
 function toView(row: NoteRow): PersonalNoteView {
@@ -132,6 +202,7 @@ function toView(row: NoteRow): PersonalNoteView {
           timeZone: r.timeZone,
           state: r.state as ReminderState,
           snoozeCount: r.snoozeCount,
+          repeat: reminderRepeatOf(r),
         }
       : null,
   };
@@ -232,12 +303,18 @@ export class PersonalNotesService {
    * Remind me at this instant. The caller resolves the local date and time the
    * person chose in their own zone (`timeZone`), and the zone is kept so the
    * note shows the time they typed. A time already past is refused.
+   *
+   * ONE THAT REPEATS (D-632) has its next time worked out again here, whatever
+   * changed. It starts again from the time typed, unless that is still a day of
+   * the series it has: moving February's 28th of a "31st of every month" to
+   * another hour must not make it the 28th for good.
    */
-  async setReminder(noteId: string, input: { remindAt: Date; timeZone: string }): Promise<void> {
+  async setReminder(noteId: string, input: PersonalReminderInput): Promise<void> {
     if (!isReminderTimeZone(input.timeZone)) throw invalid('time zone');
     if (Number.isNaN(input.remindAt.getTime())) throw invalid('time');
     if (input.remindAt.getTime() <= this.#clock.now().getTime()) throw invalid('time');
-    await this.get(noteId); // the note is the person's own, or not found
+    const { reminder } = await this.get(noteId); // the person's own, or not found
+    const repeat = this.#repeatFor(input, reminder);
     await this.#db.personalNoteReminder.upsert({
       where: { noteId },
       create: {
@@ -246,6 +323,7 @@ export class PersonalNotesService {
         remindAt: input.remindAt,
         timeZone: input.timeZone,
         state: 'PENDING',
+        ...repeat,
       },
       update: {
         remindAt: input.remindAt,
@@ -255,8 +333,28 @@ export class PersonalNotesService {
         emailSentAt: null,
         doneAt: null,
         snoozeCount: 0,
+        ...repeat,
       },
     });
+  }
+
+  #repeatFor(input: PersonalReminderInput, was: PersonalNoteReminderView | null) {
+    const { remindAt, timeZone } = input;
+    const wanted = input.repeat === undefined ? (was?.repeat?.repeat ?? null) : input.repeat;
+    if (wanted === null) return NO_REPEAT;
+    if (typeof wanted === 'object') return repeatColumns(wanted, timeZone, remindAt);
+    const local = input.local ?? formatLocalTime(remindAt, timeZone);
+    const typed = parseLocalTime(local);
+    if (!typed) throw invalid('time');
+    const date = local.slice(0, 10);
+    const minute = typed.hour * 60 + typed.minute;
+    const keeps =
+      was?.repeat?.repeat === wanted &&
+      (repeatsOn(was.repeat, date) ||
+        // A snoozed one still belongs to the series it was put off from.
+        date === formatLocalTime(was.remindAt, was.timeZone).slice(0, 10));
+    const from = keeps && was?.repeat ? was.repeat.date : date;
+    return repeatColumns({ repeat: wanted, date: from, minute }, timeZone, remindAt);
   }
 
   async clearReminder(noteId: string): Promise<void> {
@@ -264,7 +362,11 @@ export class PersonalNotesService {
     await this.#db.personalNoteReminder.deleteMany({ where: { noteId, ...this.#mine } });
   }
 
-  /** Remind me again later: back to waiting, at `until`. */
+  /**
+   * Remind me again later: back to waiting, at `until`. Only this time moves: a
+   * repeating one keeps its `nextAt`, and if that comes first it is sent in this
+   * one's place, once.
+   */
   async snooze(noteId: string, until: Date): Promise<void> {
     if (until.getTime() <= this.#clock.now().getTime()) throw invalid('time');
     const reminder = await this.#db.personalNoteReminder.findFirst({
@@ -285,13 +387,40 @@ export class PersonalNotesService {
     });
   }
 
-  /** Done: the reminder stays on the note, marked done, and is not sent again. */
-  async markDone(noteId: string): Promise<void> {
-    const { count } = await this.#db.personalNoteReminder.updateMany({
+  /**
+   * Done: the reminder stays on the note, marked done, and is not sent again.
+   *
+   * ONE THAT REPEATS (D-632) is done for this time only; the next still comes.
+   * `at` is the time the person was looking at, so a tick never finishes a later
+   * one they have not seen: it answers false, and nothing changes. When `at` is
+   * the next time, ticked early, that one is finished and the one after waits.
+   */
+  async markDone(noteId: string, at?: Date): Promise<boolean> {
+    const row = await this.#db.personalNoteReminder.findFirst({
       where: { noteId, ...this.#mine },
-      data: { state: 'DONE', doneAt: this.#clock.now() },
+      select: { id: true, remindAt: true, timeZone: true, ...REPEAT_SELECT },
     });
-    if (count === 0) throw missing();
+    if (!row) throw missing();
+    const done = { state: 'DONE', doneAt: this.#clock.now() };
+    const series = reminderRepeatOf(row);
+    const looked = at?.getTime() ?? row.remindAt.getTime();
+    const early = series !== null && looked === series.nextAt.getTime();
+    if (!early && looked !== row.remindAt.getTime()) return false;
+    const { count } = await this.#db.personalNoteReminder.updateMany({
+      // Only while it is still where it was read: the sweep may have moved it on.
+      where: { id: row.id, ...this.#mine, remindAt: row.remindAt, nextAt: row.nextAt },
+      data: early
+        ? {
+            ...done,
+            remindAt: series.nextAt,
+            nextAt: nextRepeat(series, row.timeZone, series.nextAt),
+            sentAt: null,
+            emailSentAt: null,
+            snoozeCount: 0,
+          }
+        : done,
+    });
+    return count > 0;
   }
 
   /**
@@ -340,25 +469,33 @@ export class PersonalNotesService {
     return this.#entries({ remindAt: { gte: start, lt: end } });
   }
 
-  /** Every reminder not done yet, soonest first, whatever its month (D-631). */
+  /**
+   * Every reminder still to come or not done yet, soonest first, whatever its
+   * month (D-631). One that repeats is never finished with (D-632).
+   */
   async openReminders(): Promise<PersonalReminderEntry[]> {
-    return this.#entries({ state: { not: 'DONE' } });
+    return this.#entries({ OR: [{ state: { not: 'DONE' } }, { repeat: { not: null } }] });
   }
 
   async #entries(
-    which: { remindAt: { gte: Date; lt: Date } } | { state: { not: 'DONE' } },
+    which:
+      | { remindAt: { gte: Date; lt: Date } }
+      | { OR: [{ state: { not: 'DONE' } }, { repeat: { not: null } }] },
   ): Promise<PersonalReminderEntry[]> {
     const rows = await this.#db.personalNoteReminder.findMany({
       where: { ...this.#mine, ...which },
       orderBy: [{ remindAt: 'asc' }, { id: 'asc' }],
       take: 1000,
-      select: { noteId: true, remindAt: true, timeZone: true, state: true },
+      select: { noteId: true, remindAt: true, timeZone: true, state: true, ...REPEAT_SELECT },
     });
     const titles = await this.titles(rows.map((row) => row.noteId));
     return rows.map((row) => ({
-      ...row,
+      noteId: row.noteId,
+      remindAt: row.remindAt,
+      timeZone: row.timeZone,
       title: titles.get(row.noteId) ?? '',
       state: row.state as ReminderState,
+      repeat: reminderRepeatOf(row),
     }));
   }
 

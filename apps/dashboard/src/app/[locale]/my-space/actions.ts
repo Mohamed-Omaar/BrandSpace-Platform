@@ -8,18 +8,23 @@ import {
   openPersonalUndo,
   signPersonalUndo,
   type PersonalUndoKind,
+  type PersonalProjectView,
+  type PersonalProjectsService,
   type PersonalUndoPayloads,
 } from '@brandspace/collaboration';
 import { createLogger, internalErrorFields, isAppError, systemClock } from '@brandspace/shared';
+import type { Repeat, RepeatSeries } from '@brandspace/shared/repeat';
+import { pictureChoices } from '../../../server/media-picker';
 import { inPersonalSpace } from '../../../server/personal-notes-context';
-import type { WorkspaceSession } from '../../../server/customer-context';
-import { habitOf, itemOf, mySpaceMonth, noteOf, projectOf } from '../../../server/my-space';
+import { requireWorkspace, type WorkspaceSession } from '../../../server/customer-context';
+import { habitOf, itemOf, mySpaceMonth, noteOf, projectsOf } from '../../../server/my-space';
 import { personalUndoKey } from '../../../server/personal-undo-key';
 import type {
   SpaceFailure,
   SpaceHabit,
   SpaceItem,
   SpaceItemInput,
+  SpaceMedia,
   SpaceMonth,
   SpaceNote,
   SpaceNoteText,
@@ -171,20 +176,37 @@ function redeem<K extends PersonalUndoKind>(session: WorkspaceSession, kind: K, 
   return was;
 }
 
+/**
+ * Change a project and answer with it as it is now. Its pictures get their
+ * addresses after the person's own transaction has ended.
+ */
+function onProject(
+  locale: string,
+  run: (
+    projects: PersonalProjectsService,
+    session: WorkspaceSession,
+  ) => Promise<PersonalProjectView>,
+): Promise<SpaceResult<SpaceProject>> {
+  return answer(async () => {
+    const at = localeOf(locale);
+    const { view, session } = await inPersonalSpace(at, async ({ projects }, session) => ({
+      view: await run(projects, session),
+      session,
+    }));
+    const [project] = await projectsOf(session, at, [view]);
+    if (!project) throw new Refused('missing');
+    return project;
+  });
+}
+
 /** A null id is a new project. */
 export async function saveProjectAction(
   locale: string,
   projectId: string | null,
   input: SpaceProjectInput,
 ): Promise<SpaceResult<SpaceProject>> {
-  return answer(() =>
-    inPersonalSpace(localeOf(locale), async ({ projects }) =>
-      projectOf(
-        projectId === null
-          ? await projects.create(input)
-          : await projects.update(String(projectId), input),
-      ),
-    ),
+  return onProject(locale, (projects) =>
+    projectId === null ? projects.create(input) : projects.update(String(projectId), input),
   );
 }
 
@@ -203,12 +225,37 @@ export async function restoreProjectAction(
   locale: string,
   receipt: string,
 ): Promise<SpaceResult<{ readonly project: SpaceProject; readonly taskIds: readonly string[] }>> {
-  return answer(() =>
-    inPersonalSpace(localeOf(locale), async ({ projects }, session) => {
-      const back = await projects.restore(redeem(session, 'project', receipt));
-      return { project: projectOf(back.project), taskIds: back.taskIds };
-    }),
-  );
+  let taskIds: readonly string[] = [];
+  const back = await onProject(locale, async (projects, session) => {
+    const was = await projects.restore(redeem(session, 'project', receipt));
+    taskIds = was.taskIds;
+    return was.project;
+  });
+  return back.ok ? { ok: true, value: { project: back.value, taskIds } } : back;
+}
+
+/** The pictures in Media this person may choose from (D-632). */
+export async function loadPicturesAction(
+  locale: string,
+  search: string,
+  cursor: string | null,
+): Promise<SpaceResult<SpaceMedia>> {
+  return answer(async () => {
+    const at = localeOf(locale);
+    return pictureChoices(await requireWorkspace(at), at, {
+      search: String(search).slice(0, 200),
+      cursor: cursor === null ? null : String(cursor),
+    });
+  });
+}
+
+/** Which may be put there is the service's to say, from the session. */
+export async function savePicturesAction(
+  locale: string,
+  projectId: string,
+  assetIds: readonly string[],
+): Promise<SpaceResult<SpaceProject>> {
+  return onProject(locale, (projects) => projects.setPictures(String(projectId), assetIds));
 }
 
 /** A null id is a new link. */
@@ -218,14 +265,10 @@ export async function saveLinkAction(
   linkId: string | null,
   input: { readonly name: string; readonly url: string },
 ): Promise<SpaceResult<SpaceProject>> {
-  return answer(() =>
-    inPersonalSpace(localeOf(locale), async ({ projects }) =>
-      projectOf(
-        linkId === null
-          ? await projects.addLink(String(projectId), input)
-          : await projects.updateLink(String(linkId), input),
-      ),
-    ),
+  return onProject(locale, (projects) =>
+    linkId === null
+      ? projects.addLink(String(projectId), input)
+      : projects.updateLink(String(linkId), input),
   );
 }
 
@@ -234,11 +277,7 @@ export async function orderLinksAction(
   projectId: string,
   linkIds: readonly string[],
 ): Promise<SpaceResult<SpaceProject>> {
-  return answer(() =>
-    inPersonalSpace(localeOf(locale), async ({ projects }) =>
-      projectOf(await projects.orderLinks(String(projectId), linkIds)),
-    ),
-  );
+  return onProject(locale, (projects) => projects.orderLinks(String(projectId), linkIds));
 }
 
 export async function deleteLinkAction(
@@ -256,10 +295,8 @@ export async function restoreLinkAction(
   locale: string,
   receipt: string,
 ): Promise<SpaceResult<SpaceProject>> {
-  return answer(() =>
-    inPersonalSpace(localeOf(locale), async ({ projects }, session) =>
-      projectOf(await projects.restoreLink(redeem(session, 'link', receipt))),
-    ),
+  return onProject(locale, (projects, session) =>
+    projects.restoreLink(redeem(session, 'link', receipt)),
   );
 }
 
@@ -388,11 +425,14 @@ export async function deleteNoteAction(locale: string, noteId: string): Promise<
  * `expectedAt` is the Undo's precondition: only while the reminder is still
  * where the move put it, so a second Undo, or one racing another change,
  * changes nothing. A time already past is refused.
+ *
+ * `repeat` (D-632) is what the person chose; left out, a reminder that repeats
+ * goes on repeating. Undo sends back the whole series it had.
  */
 export async function remindNoteAction(
   locale: string,
   noteId: string,
-  when: { readonly timeZone: string } & (
+  when: { readonly timeZone: string; readonly repeat?: Repeat | RepeatSeries | null } & (
     { readonly local: string; readonly at?: undefined } | { readonly at: string }
   ),
   expectedAt?: string,
@@ -410,7 +450,12 @@ export async function remindNoteAction(
         throw new Refused('moved');
       }
       if (remindAt.getTime() <= systemClock.now().getTime()) throw new Refused('past');
-      await notes.setReminder(id, { remindAt, timeZone });
+      await notes.setReminder(id, {
+        remindAt,
+        timeZone,
+        ...(when.at === undefined ? { local: when.local } : {}),
+        ...(when.repeat === undefined ? {} : { repeat: when.repeat }),
+      });
       return noteOf(await notes.get(id));
     }),
   );
@@ -422,7 +467,12 @@ export async function remindNoteAction(
  */
 export async function addReminderAction(
   locale: string,
-  input: { readonly title: string; readonly local: string; readonly timeZone: string },
+  input: {
+    readonly title: string;
+    readonly local: string;
+    readonly timeZone: string;
+    readonly repeat: Repeat | null;
+  },
 ): Promise<SpaceResult<SpaceNote>> {
   return answer(() =>
     inPersonalSpace(localeOf(locale), async ({ notes }) => {
@@ -432,7 +482,8 @@ export async function addReminderAction(
       if (!remindAt) throw new Refused('invalid');
       if (remindAt.getTime() <= systemClock.now().getTime()) throw new Refused('past');
       const { id } = await notes.create({ title: input.title });
-      await notes.setReminder(id, { remindAt, timeZone });
+      const { local, repeat } = input;
+      await notes.setReminder(id, { remindAt, timeZone, local, repeat });
       return noteOf(await notes.get(id));
     }),
   );
@@ -457,12 +508,16 @@ export async function finishReminderAction(
   locale: string,
   noteId: string,
   how: 'done' | 'clear',
+  /** The time the person was looking at: a later one is never finished with it. */
+  at?: string,
 ): Promise<SpaceResult<SpaceNote>> {
   return answer(() =>
     inPersonalSpace(localeOf(locale), async ({ notes }) => {
       const id = uuidOf(noteId);
-      if (how === 'done') await notes.markDone(id);
-      else await notes.clearReminder(id);
+      if (how === 'clear') await notes.clearReminder(id);
+      else if (!(await notes.markDone(id, at === undefined ? undefined : new Date(String(at))))) {
+        throw new Refused('moved');
+      }
       return noteOf(await notes.get(id));
     }),
   );

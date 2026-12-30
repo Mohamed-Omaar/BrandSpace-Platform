@@ -49,6 +49,7 @@ import {
   widthFor,
 } from '../../apps/dashboard/src/app/[locale]/my-space/grid';
 import {
+  awaited,
   busyDays,
   dayEntries,
   laneOf,
@@ -58,6 +59,7 @@ import type {
   SpaceItem,
   SpacePost,
   SpaceProject,
+  SpaceReminder,
 } from '../../apps/dashboard/src/app/[locale]/my-space/types';
 import { formatLocalTime } from '../../packages/content/src/timezone';
 
@@ -371,6 +373,7 @@ describe('the timeline', () => {
     goalDate,
     colour: 'purple',
     links: [],
+    pictures: [],
     createdAt: '2027-01-01T00:00:00.000Z',
   });
   const post = (at: string, workspaceTime: string): SpacePost => ({
@@ -416,7 +419,10 @@ describe('the timeline', () => {
       'early',
       'late',
     ]);
-    expect([...busyDays(data, local)].sort()).toEqual(['2027-01-10', '2027-01-11']);
+    const busy = busyDays(data, local);
+    expect(
+      ['2027-01-09', '2027-01-10', '2027-01-11', '2027-01-12'].map((d) => busy.has(d)),
+    ).toEqual([false, true, true, false]);
   });
 
   it('a project’s goal date is a day in the picker, whatever else is on it', () => {
@@ -426,8 +432,75 @@ describe('the timeline', () => {
       posts: [],
       projects: [project('goal', '2027-02-03')],
     };
-    expect([...busyDays(data, (when) => when)]).toEqual(['2027-02-03']);
+    const busy = busyDays(data, (when) => when);
+    expect([busy.has('2027-02-03'), busy.has('2027-02-04')]).toEqual([true, false]);
     expect(dayEntries('2027-02-04', data, (when) => when)).toEqual([]);
+  });
+
+  describe('a reminder that repeats (D-632)', () => {
+    const daily = (more: Partial<SpaceReminder> = {}): SpaceReminder => ({
+      noteId: 'n',
+      title: 'Post',
+      at: '2027-01-10T09:00:00.000Z',
+      timeZone: 'UTC',
+      state: 'PENDING',
+      repeat: {
+        repeat: 'DAILY',
+        date: '2027-01-10',
+        minute: 540,
+        nextAt: '2027-01-11T09:00:00.000Z',
+      },
+      ...more,
+    });
+    const local = (when: string) => when.slice(0, 16);
+    const on = (day: string, reminder: SpaceReminder, clock = local) =>
+      dayEntries(day, { items: [], reminders: [reminder], posts: [], projects: [] }, clock).map(
+        (entry) => entry.type === 'reminder' && [entry.minute, entry.reminder.state, entry.coming],
+      );
+
+    it('stands on every day it will come, and its later times are not dragged', () => {
+      expect(on('2027-01-09', daily())).toEqual([]);
+      expect(on('2027-01-10', daily())).toEqual([[540, 'PENDING', false]]);
+      expect(on('2027-01-11', daily())).toEqual([[540, 'PENDING', true]]);
+      expect(on('2027-05-20', daily())).toEqual([[540, 'PENDING', true]]);
+      const data = { items: [], reminders: [daily()], posts: [], projects: [] };
+      expect(busyDays(data, local).has('2027-05-20')).toBe(true);
+      expect(busyDays(data, local).has('2027-01-09')).toBe(false);
+    });
+
+    it('done is this time only: the next is the one waited for', () => {
+      const done = daily({ state: 'DONE' });
+      expect(on('2027-01-10', done)).toEqual([[540, 'DONE', false]]);
+      expect(awaited(done)).toMatchObject({ at: '2027-01-11T09:00:00.000Z', state: 'PENDING' });
+      expect(awaited(daily())).toEqual(daily());
+      expect(awaited(daily({ state: 'SENT' })).state).toBe('SENT');
+      expect(awaited(daily({ state: 'DONE', repeat: null })).state).toBe('DONE');
+    });
+
+    it('put off past its next time, it is there once', () => {
+      const late = daily({ at: '2027-01-11T10:00:00.000Z' });
+      expect(on('2027-01-11', late)).toEqual([[540, 'PENDING', true]]);
+      expect(awaited(late).at).toBe('2027-01-11T09:00:00.000Z');
+      // Put off within its own day it is both: today's, later, and tomorrow's.
+      const within = daily({ at: '2027-01-10T15:00:00.000Z' });
+      expect(on('2027-01-10', within)).toEqual([[900, 'PENDING', false]]);
+      expect(on('2027-01-11', within)).toEqual([[540, 'PENDING', true]]);
+    });
+
+    it('for someone far from its zone it stands on their own day', () => {
+      const tokyo = (when: string) => formatLocalTime(new Date(when), 'Asia/Tokyo');
+      const evening = daily({
+        at: '2027-01-10T20:00:00.000Z',
+        repeat: {
+          repeat: 'WEEKLY',
+          date: '2027-01-10',
+          minute: 1200,
+          nextAt: '2027-01-17T20:00:00.000Z',
+        },
+      });
+      expect(on('2027-01-18', evening, tokyo)).toEqual([[300, 'PENDING', true]]);
+      expect(on('2027-01-17', evening, tokyo)).toEqual([]);
+    });
   });
 
   it('the checklist: today with what is late, later, and done', () => {

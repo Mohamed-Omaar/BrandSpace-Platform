@@ -55,6 +55,8 @@ describe('D-574 · the secret_version trigger migration', () => {
       '20261225090000_my_space',
       // My Space, stage 2 (D-629): projects, links and habits.
       '20261227090000_my_space_projects_habits',
+      // My Space (D-632): project pictures and repeating reminders.
+      '20261229090000_my_space_pictures_repeats',
     ]);
   });
 

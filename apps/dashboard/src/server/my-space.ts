@@ -1,11 +1,13 @@
 import 'server-only';
 import { formatLocalTime, instantForIntent } from '@brandspace/content';
+import { createLogger, internalErrorFields } from '@brandspace/shared';
 import type {
   PersonalHabitView,
   PersonalItemView,
   PersonalNoteView,
   PersonalProjectView,
   PersonalReminderEntry,
+  PersonalReminderRepeat,
 } from '@brandspace/collaboration';
 import type {
   SpaceHabit,
@@ -18,8 +20,9 @@ import type {
   SpaceReminder,
 } from '../app/[locale]/my-space/types';
 import { shiftDay } from '../app/[locale]/my-space/days';
-import { holdsPermission } from './customer-context';
+import { holdsPermission, type WorkspaceSession } from './customer-context';
 import { inContentStudio } from './content-context';
+import { pictureUrls } from './media-picker';
 import { inPersonalSpace } from './personal-notes-context';
 
 /**
@@ -35,6 +38,8 @@ import { inPersonalSpace } from './personal-notes-context';
  * so it decides which day and hour each one falls on; the window is a day wider
  * at each end so nothing is missing for any zone.
  */
+
+const log = createLogger({ context: { component: 'dashboard.my-space' } });
 
 const SLOT_STATE: Readonly<Record<string, SpacePostState>> = {
   PLANNED: 'planned',
@@ -60,19 +65,56 @@ export function itemOf(view: PersonalItemView): SpaceItem {
   };
 }
 
-export const projectOf = (view: PersonalProjectView): SpaceProject => ({
-  ...view,
-  createdAt: view.createdAt.toISOString(),
-});
+/** Projects for the page, each picture with an address made for this person now. */
+export async function projectsOf(
+  session: WorkspaceSession,
+  locale: string,
+  views: readonly PersonalProjectView[],
+): Promise<SpaceProject[]> {
+  const urls = await pictureUrls(
+    session,
+    locale,
+    views.flatMap((view) => view.pictures.map((picture) => picture.assetId)),
+  ).catch((error: unknown) => {
+    // Media being out of reach must not take the person's projects with it.
+    log.warn('project pictures could not be shown', internalErrorFields(error));
+    return new Map<string, string>();
+  });
+  return views.map((view) => ({
+    ...view,
+    createdAt: view.createdAt.toISOString(),
+    pictures: view.pictures.flatMap((picture) => {
+      const url = urls.get(picture.assetId);
+      return url ? [{ ...picture, url }] : [];
+    }),
+  }));
+}
 
 export const habitOf = (view: PersonalHabitView): SpaceHabit => ({
   ...view,
   createdAt: view.createdAt.toISOString(),
 });
 
-export const reminderOf = ({ remindAt, ...entry }: PersonalReminderEntry): SpaceReminder => ({
+const repeatOf = (repeat: PersonalReminderRepeat | null): SpaceReminder['repeat'] =>
+  repeat && { ...repeat, nextAt: repeat.nextAt.toISOString() };
+
+/** A series as the two downloads say it (D-632). */
+export const exportedRepeat = (repeat: PersonalReminderRepeat | null) =>
+  repeat && {
+    every: { DAILY: 'day', WEEKLY: 'week', MONTHLY: 'month' }[repeat.repeat],
+    since: repeat.date,
+    startMinute: repeat.minute,
+    nextAt: repeat.nextAt.toISOString(),
+  };
+
+export const reminderOf = ({
+  remindAt,
+  repeat,
+  ...entry
+}: PersonalReminderEntry): SpaceReminder => ({
   ...entry,
   at: remindAt.toISOString(),
+  repeat: repeatOf(repeat),
 });
 
 /** A note for the list: its first words only, never the whole text. */
@@ -88,6 +130,7 @@ export function noteOf(view: PersonalNoteView): SpaceNote {
           at: view.reminder.remindAt.toISOString(),
           timeZone: view.reminder.timeZone,
           state: view.reminder.state,
+          repeat: repeatOf(view.reminder.repeat),
         }
       : null,
   };

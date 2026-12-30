@@ -113,6 +113,8 @@ describe('F6 — the brandScope migration', () => {
       '20261225090000_my_space',
       // My Space, stage 2 (D-629): projects, links and habits.
       '20261227090000_my_space_projects_habits',
+      // My Space (D-632): project pictures and repeating reminders.
+      '20261229090000_my_space_pictures_repeats',
     ]);
     expect(EXPECTED_MIGRATIONS[at - 1]).toBe(
       '20261012092000_publish_job_published_population_index',

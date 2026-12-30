@@ -4,7 +4,7 @@ import { holdsPermission, requireWorkspace } from '../../../server/customer-cont
 import { brandContextFor } from '../../../server/brand-context';
 import { inContentStudio } from '../../../server/content-context';
 import { inPersonalSpace } from '../../../server/personal-notes-context';
-import { habitOf, mySpaceMonth, noteOf, projectOf, reminderOf } from '../../../server/my-space';
+import { habitOf, mySpaceMonth, noteOf, projectsOf, reminderOf } from '../../../server/my-space';
 import { translator } from '../../../i18n/messages';
 import { WorkspaceShell } from '../../../components/workspace-shell';
 import { MySpace } from './my-space';
@@ -153,6 +153,23 @@ const WORDS = [
   'mySpace.quick.add',
   'mySpace.quick.understood',
   'mySpace.quick.once',
+  'mySpace.quick.onlyReminder',
+  'mySpace.repeat.label',
+  'mySpace.repeat.none',
+  'mySpace.repeat.DAILY',
+  'mySpace.repeat.WEEKLY',
+  'mySpace.repeat.MONTHLY',
+  'mySpace.pictures.title',
+  'mySpace.pictures.choose',
+  'mySpace.pictures.pick',
+  'mySpace.pictures.use',
+  'mySpace.pictures.remove',
+  'mySpace.pictures.loading',
+  'mySpace.pictures.none',
+  'mySpace.pictures.search',
+  'mySpace.pictures.noMatch',
+  'mySpace.pictures.more',
+  'mySpace.pictures.first',
   'mySpace.quick.noDay',
   'mySpace.quick.added',
   'mySpace.reminders.add',
@@ -222,7 +239,8 @@ export default async function MySpacePage({
 }) {
   const { locale } = await params;
   const query = await searchParams;
-  const { customer, workspace, messageLocale } = await requireWorkspace(locale);
+  const session = await requireWorkspace(locale);
+  const { customer, workspace, messageLocale } = session;
   const t = translator(messageLocale);
   const now = systemClock.now();
 
@@ -244,7 +262,7 @@ export default async function MySpacePage({
       notes: (await notes.list()).map(noteOf),
       openReminders: (await notes.openReminders()).map(reminderOf),
       layout: await space.layout(),
-      projects: (await projects.list()).map(projectOf),
+      projects: await projects.list(),
       habits: (await habits.list()).map(habitOf),
     })),
     await brandContextFor(workspace, '/my-space'),
@@ -271,7 +289,8 @@ export default async function MySpacePage({
         openReminders={own.openReminders}
         seesPosts={holdsPermission(workspace, 'content.read')}
         firstNotes={own.notes}
-        firstProjects={own.projects}
+        firstProjects={await projectsOf(session, locale, own.projects)}
+        seesMedia={holdsPermission(workspace, 'assets.read')}
         firstHabits={own.habits}
         personId={customer.userId}
         savedLayout={own.layout}

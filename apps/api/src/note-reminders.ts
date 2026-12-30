@@ -3,6 +3,7 @@ import { withWorkspace, type PrismaClient } from '@brandspace/database';
 import type { PlatformPrismaClient } from '@brandspace/database/platform';
 import { NotificationService, noteReminderEmailOn } from '@brandspace/notifications';
 import { createLogger, internalErrorFields, type Clock } from '@brandspace/shared';
+import { lastRepeat, nextRepeat, type Repeat } from '@brandspace/shared/repeat';
 
 const log = createLogger({ context: { component: 'api.note-reminders' } });
 
@@ -29,6 +30,12 @@ const log = createLogger({ context: { component: 'api.note-reminders' } });
  * and read inside the owner's workspace (RLS). The notification is idempotent
  * on the reminder and the time it was due, so a snoozed reminder notifies
  * again at its new time and a retried pass never twice for the same time.
+ *
+ * ONE THAT REPEATS (D-632) also comes when its `nextAt` does, whatever state the
+ * time before it is in: sent and not ticked, done, or snoozed past it. The claim
+ * then moves it to the LAST time that has come and works out the one after, in
+ * the same write. So a server down for days sends one reminder, not one for
+ * every day missed, and a snooze past the next time is one reminder, not two.
  */
 
 export interface NoteReminderEmail {
@@ -46,25 +53,71 @@ export interface NoteReminderSweepOptions {
   readonly dashboardBaseUrl: string | undefined;
 }
 
+/** For one whose next time has come: the last time that has, and the one after it. */
+function nextTimes(
+  row: {
+    readonly timeZone: string;
+    readonly repeat: string | null;
+    readonly repeatDate: Date | null;
+    readonly repeatMinute: number | null;
+    readonly nextAt: Date | null;
+  },
+  now: Date,
+): { readonly remindAt: Date; readonly nextAt: Date } | null {
+  const { repeat, repeatDate, repeatMinute, nextAt, timeZone } = row;
+  if (!repeat || !repeatDate || repeatMinute === null || !nextAt || nextAt > now) return null;
+  const series = {
+    repeat: repeat as Repeat,
+    date: repeatDate.toISOString().slice(0, 10),
+    minute: repeatMinute,
+  };
+  const last = lastRepeat(series, timeZone, now);
+  const remindAt = last && last > nextAt ? last : nextAt;
+  return { remindAt, nextAt: nextRepeat(series, timeZone, remindAt) };
+}
+
 export async function sendDueNoteReminders(
   options: NoteReminderSweepOptions,
   batch: number,
 ): Promise<number> {
   const now = options.clock.now();
   const due = await options.platform.personalNoteReminder.findMany({
-    where: { state: 'PENDING', remindAt: { lte: now } },
+    where: { OR: [{ state: 'PENDING', remindAt: { lte: now } }, { nextAt: { lte: now } }] },
     orderBy: { remindAt: 'asc' },
     take: batch,
-    select: { id: true, workspaceId: true, ownerUserId: true, noteId: true, remindAt: true },
+    select: {
+      id: true,
+      workspaceId: true,
+      ownerUserId: true,
+      noteId: true,
+      remindAt: true,
+      timeZone: true,
+      state: true,
+      repeat: true,
+      repeatDate: true,
+      repeatMinute: true,
+      nextAt: true,
+    },
   });
 
   let sent = 0;
   for (const reminder of due) {
     try {
       // Claim it first: one sender, whatever runs beside this pass.
+      const next = nextTimes(reminder, now);
+      const remindAt = next?.remindAt ?? reminder.remindAt;
       const claimed = await options.platform.personalNoteReminder.updateMany({
-        where: { id: reminder.id, state: 'PENDING', remindAt: reminder.remindAt },
-        data: { state: 'SENT', sentAt: now },
+        where: {
+          id: reminder.id,
+          state: reminder.state,
+          remindAt: reminder.remindAt,
+          nextAt: reminder.nextAt,
+        },
+        data: {
+          state: 'SENT',
+          sentAt: now,
+          ...(next ? { ...next, emailSentAt: null, doneAt: null, snoozeCount: 0 } : {}),
+        },
       });
       if (claimed.count === 0) continue;
 
@@ -83,7 +136,7 @@ export async function sendDueNoteReminders(
             linkPath,
             resourceType: 'PersonalNote',
             resourceId: reminder.noteId,
-            idempotencyKey: `note.reminder:${reminder.id}:${reminder.remindAt.toISOString()}`,
+            idempotencyKey: `note.reminder:${reminder.id}:${remindAt.toISOString()}`,
           });
           return noteReminderEmailOn(db, reminder.workspaceId, reminder.ownerUserId);
         },
@@ -107,7 +160,7 @@ export async function sendDueNoteReminders(
             reminder.workspaceId,
           );
           await options.platform.personalNoteReminder.updateMany({
-            where: { id: reminder.id },
+            where: { id: reminder.id, remindAt },
             data: { emailSentAt: options.clock.now() },
           });
         }

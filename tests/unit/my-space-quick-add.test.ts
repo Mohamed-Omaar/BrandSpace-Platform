@@ -79,7 +79,7 @@ describe('a day and a time are taken out of the line', () => {
     'Costs $& and $1',
   ])('%s: only words, so all of it is the title', (line) => {
     expect(add(line)).toEqual([line, null, null]);
-    expect(readQuick(line, TODAY, NOW).repeats).toBe(false);
+    expect(readQuick(line, TODAY, NOW)).toMatchObject({ repeat: null, otherRepeat: false });
   });
 
   it('the title keeps the digits as they were typed', () => {
@@ -120,24 +120,67 @@ describe('what each kind needs', () => {
   });
 });
 
-describe('“every …” is noticed, and never dropped', () => {
+describe('“every …”', () => {
+  const settled = (line: string, kind: QuickKind = 'REMINDER') =>
+    settleQuick(readQuick(line, TODAY, NOW), kind, TODAY, NOW);
+
   it.each([
-    ['Pay the rent every month', null],
-    ['Post daily', null],
-    ['Water the plants every 2 days', null],
-    ['Team meeting every Friday', '2026-10-16'],
-    ['دفع الإيجار كل شهر', null],
-    ['متابعة التعليقات يوميًا', null],
-    ['اجتماع كل يوم أحد', '2026-10-18'],
-    ['اجتماع كل خميس', '2026-10-15'],
-  ])('%s', (line, date) => {
-    const read = readQuick(line, TODAY, NOW);
-    expect(read).toMatchObject({ repeats: true, title: line, date });
+    ['Post every day', 'DAILY', 'Post', '2026-10-14', 540],
+    ['Post daily at 18', 'DAILY', 'Post', TODAY, 1080],
+    ['متابعة التعليقات يوميًا', 'DAILY', 'متابعة التعليقات', '2026-10-14', 540],
+    ['متابعة التعليقات كل يوم الساعة 16', 'DAILY', 'متابعة التعليقات', TODAY, 960],
+    ['Send the report every week', 'WEEKLY', 'Send the report', '2026-10-14', 540],
+    ['Send the report weekly', 'WEEKLY', 'Send the report', '2026-10-14', 540],
+    ['Team meeting every Friday at 10', 'WEEKLY', 'Team meeting', '2026-10-16', 600],
+    ['إرسال التقرير كل أسبوع', 'WEEKLY', 'إرسال التقرير', '2026-10-14', 540],
+    ['إرسال التقرير أسبوعيًا', 'WEEKLY', 'إرسال التقرير', '2026-10-14', 540],
+    ['اجتماع كل يوم أحد', 'WEEKLY', 'اجتماع', '2026-10-18', 540],
+    ['اجتماع كل خميس', 'WEEKLY', 'اجتماع', '2026-10-15', 540],
+    ['Pay the rent every month', 'MONTHLY', 'Pay the rent', '2026-10-14', 540],
+    ['Pay the rent monthly', 'MONTHLY', 'Pay the rent', '2026-10-14', 540],
+    ['دفع الإيجار كل شهر', 'MONTHLY', 'دفع الإيجار', '2026-10-14', 540],
+    ['دفع الإيجار شهريًا', 'MONTHLY', 'دفع الإيجار', '2026-10-14', 540],
+    // The day of the month it names: the next one there is.
+    ['Pay the rent on the 5th of every month', 'MONTHLY', 'Pay the rent', '2026-11-05', 540],
+    ['Pay the rent every month on the 31st', 'MONTHLY', 'Pay the rent', '2026-10-31', 540],
+    ['دفع الإيجار يوم ٥ من كل شهر', 'MONTHLY', 'دفع الإيجار', '2026-11-05', 540],
+  ])('%s repeats, and its words are not in the title', (line, repeat, title, date, startMinute) => {
+    expect(settled(line)).toMatchObject({ repeat, title, date, startMinute, once: null });
   });
 
-  it('its time is still read', () => {
-    expect(readQuick('Team meeting every Friday at 10', TODAY, NOW)).toMatchObject({
-      repeats: true,
+  it.each([
+    'Water the plants every 2 days',
+    'Pay every two weeks',
+    'Pay every three months',
+    'Report every working day',
+    'Renew the licence every year',
+    'Renew the licence yearly',
+    'Call every other day',
+    'Post every weekday',
+    'Post every morning',
+    'Meet every Monday and Thursday',
+    'Post every day until Friday',
+    'Post every day for 3 weeks',
+    'دفع الاشتراك كل أسبوعين',
+    'دفع الاشتراك كل ثلاثة أشهر',
+    'تجديد الرخصة كل سنة',
+    'تجديد الرخصة سنويًا',
+    'سقي النبات كل 3 أيام',
+  ])('%s: said to be unavailable, and every word about it stays', (line) => {
+    const item = settled(line);
+    expect(item).toMatchObject({ repeat: null, once: 'other' });
+    expect(item.title).toMatch(/every|yearly|كل|سنوي/);
+  });
+
+  it('only a reminder repeats: a task or an event is added once, with the words', () => {
+    for (const kind of ['TASK', 'EVENT'] as const) {
+      expect(settled('Pay the rent every month', kind)).toMatchObject({
+        repeat: null,
+        once: 'kind',
+        title: 'Pay the rent every month',
+      });
+    }
+    expect(settled('Team meeting every Friday at 10', 'EVENT')).toMatchObject({
       title: 'Team meeting every Friday',
       date: '2026-10-16',
       startMinute: 600,

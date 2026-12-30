@@ -35,6 +35,8 @@ export interface PersonalUndoPayloads {
       readonly url: string;
       readonly position: number;
     }[];
+    /** Its pictures in Media (D-632). A receipt from the release before has none. */
+    readonly pictures?: readonly { readonly assetId: string; readonly position: number }[];
     /** The tasks that were in it. */
     readonly taskIds: readonly string[];
   };

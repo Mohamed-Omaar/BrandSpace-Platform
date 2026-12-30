@@ -15,11 +15,16 @@ import {
 import { webAddress } from './web-address';
 
 /**
- * MY SPACE (D-629) — A PERSON'S OWN PROJECTS AND THEIR LINKS.
+ * MY SPACE (D-629, D-632) — A PERSON'S OWN PROJECTS, THEIR LINKS AND PICTURES.
  *
  * Private exactly as `PersonalSpaceService` (D-628): workspace AND owner in
  * every query, the same policy in the database, and no audit event. `db` MUST
  * come from `withWorkspacePerson`, so every method is one transaction.
+ *
+ * A PICTURE IS ONLY A LINK TO A FILE IN MEDIA, and archiving or deleting the
+ * file leaves the link. So every read asks, in the query itself, what `media`
+ * may be shown now: `assets.read`, the member's brand scope, and a file that is
+ * ready, scanned and neither archived nor deleted. Anything else is not there.
  */
 
 export const PERSONAL_NAME_MAX = 120;
@@ -36,6 +41,19 @@ export type PersonalProjectColour = (typeof PERSONAL_PROJECT_COLOURS)[number];
 /** Room for anyone's own page, and an end to a runaway loop. Not a plan limit. */
 const PROJECTS_MAX = 200;
 const LINKS_MAX = 50;
+/** The owner's number (D-630), and the database's own: places 0 to 11. */
+export const PERSONAL_PICTURES_MAX = 12;
+
+export interface PersonalProjectsOptions extends PersonalSpaceOptions {
+  /** What this person may see in Media, from the session. Left out, they see no picture. */
+  readonly media?: { readonly mayRead: boolean; readonly brandScope: readonly string[] };
+}
+
+export interface PersonalPictureView {
+  readonly assetId: string;
+  /** The file's name in Media. */
+  readonly name: string;
+}
 
 export interface PersonalLinkView {
   readonly id: string;
@@ -53,6 +71,8 @@ export interface PersonalProjectView {
   readonly colour: PersonalProjectColour;
   readonly createdAt: Date;
   readonly links: readonly PersonalLinkView[];
+  /** Only the ones this person may see now, in their order. */
+  readonly pictures: readonly PersonalPictureView[];
 }
 
 export interface PersonalProjectInput {
@@ -91,41 +111,73 @@ const cleanLink = (input: PersonalLinkInput) => ({
   url: address(input.url),
 });
 
-const PROJECT_SELECT = {
-  id: true,
-  name: true,
-  goal: true,
-  goalDate: true,
-  colour: true,
-  createdAt: true,
-  links: {
-    orderBy: [{ position: 'asc' }, { id: 'asc' }],
-    select: { id: true, name: true, url: true, position: true },
-  },
-} satisfies Prisma.PersonalProjectSelect;
+const projectSelect = (seen: Prisma.AssetWhereInput) =>
+  ({
+    id: true,
+    name: true,
+    goal: true,
+    goalDate: true,
+    colour: true,
+    createdAt: true,
+    links: {
+      orderBy: [{ position: 'asc' }, { id: 'asc' }],
+      select: { id: true, name: true, url: true, position: true },
+    },
+    pictures: {
+      where: { asset: seen },
+      orderBy: { position: 'asc' },
+      select: { assetId: true, asset: { select: { name: true } } },
+    },
+  }) satisfies Prisma.PersonalProjectSelect;
 
-type ProjectRow = Omit<PersonalProjectView, 'goalDate' | 'colour' | 'links'> & {
+type ProjectRow = Omit<PersonalProjectView, 'goalDate' | 'colour' | 'links' | 'pictures'> & {
   goalDate: Date | null;
   colour: string;
   links: (PersonalLinkView & { position: number })[];
+  pictures: { assetId: string; asset: { name: string } }[];
 };
 
-const toView = ({ goalDate, colour, links, ...row }: ProjectRow): PersonalProjectView => ({
+const toView = ({
+  goalDate,
+  colour,
+  links,
+  pictures,
+  ...row
+}: ProjectRow): PersonalProjectView => ({
   ...row,
   goalDate: goalDate ? dayText(goalDate) : null,
   colour: colour as PersonalProjectColour,
   links: links.map(({ position: _position, ...link }) => link),
+  pictures: pictures.map(({ assetId, asset }) => ({ assetId, name: asset.name })),
 });
 
 export class PersonalProjectsService {
   readonly #db: TenantScopedClient;
   readonly #mine: { readonly workspaceId: string; readonly ownerUserId: string };
   readonly #clock: Clock;
+  readonly #seen: Prisma.AssetWhereInput;
 
-  constructor(options: PersonalSpaceOptions) {
+  constructor(options: PersonalProjectsOptions) {
     this.#db = options.db;
     this.#mine = { workspaceId: options.workspaceId, ownerUserId: options.ownerUserId };
     this.#clock = options.clock ?? systemClock;
+    const { mayRead = false, brandScope = [] } = options.media ?? {};
+    this.#seen = {
+      workspaceId: options.workspaceId,
+      kind: 'IMAGE',
+      status: 'READY',
+      scanStatus: 'CLEAN',
+      deletedAt: null,
+      ...(mayRead ? {} : { id: { in: [] } }),
+      // An empty scope is every brand; a file of no brand is the workspace's own.
+      ...(brandScope.length === 0
+        ? {}
+        : { OR: [{ brandId: null }, { brandId: { in: [...brandScope] } }] }),
+    };
+  }
+
+  get #select() {
+    return projectSelect(this.#seen);
   }
 
   /** Every project the person has here, oldest first, each with its links in order. */
@@ -133,7 +185,7 @@ export class PersonalProjectsService {
     const rows = await this.#db.personalProject.findMany({
       where: this.#mine,
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-      select: PROJECT_SELECT,
+      select: this.#select,
     });
     return rows.map(toView);
   }
@@ -142,7 +194,7 @@ export class PersonalProjectsService {
     const row = isId(projectId)
       ? await this.#db.personalProject.findFirst({
           where: { id: projectId, ...this.#mine },
-          select: PROJECT_SELECT,
+          select: this.#select,
         })
       : null;
     if (!row) throw missing();
@@ -161,7 +213,7 @@ export class PersonalProjectsService {
     return toView(
       await this.#db.personalProject.create({
         data: { ...this.#mine, ...data },
-        select: PROJECT_SELECT,
+        select: this.#select,
       }),
     );
   }
@@ -179,7 +231,13 @@ export class PersonalProjectsService {
 
   /** Delete it and its links. Its tasks stay, without it. Answers with what `restore` needs. */
   async remove(projectId: string): Promise<PersonalUndoPayloads['project']> {
-    const row = await this.#row(projectId);
+    const { pictures: _seen, ...row } = await this.#row(projectId);
+    // Every one, hidden ones too: Undo brings back what was there.
+    const pictures = await this.#db.personalProjectPicture.findMany({
+      where: { projectId, ...this.#mine },
+      orderBy: { position: 'asc' },
+      select: { assetId: true, position: true },
+    });
     const tasks = await this.#db.personalItem.findMany({
       where: { projectId, ...this.#mine },
       select: { id: true },
@@ -192,6 +250,7 @@ export class PersonalProjectsService {
       ...row,
       goalDate: row.goalDate ? dayText(row.goalDate) : null,
       createdAt: row.createdAt.toISOString(),
+      pictures,
       taskIds: tasks.map((task) => task.id),
     };
   }
@@ -203,14 +262,27 @@ export class PersonalProjectsService {
   async restore(
     was: PersonalUndoPayloads['project'],
   ): Promise<{ readonly project: PersonalProjectView; readonly taskIds: readonly string[] }> {
-    const { id, links, taskIds, createdAt, ...input } = was;
-    const there = await this.#db.personalProject.count({ where: { id, ...this.#mine } });
-    if (there === 0) {
+    const { id, links, pictures = [], taskIds, createdAt, ...input } = was;
+    const already = await this.#db.personalProject.count({ where: { id, ...this.#mine } });
+    if (already === 0) {
       await this.#db.personalProject.create({
         data: { id, ...this.#mine, ...cleanProject(input), createdAt: new Date(createdAt) },
       });
       await this.#db.personalProjectLink.createMany({
         data: links.map((link) => ({ ...link, ...this.#mine, projectId: id })),
+      });
+      const files = await this.#db.asset.findMany({
+        where: {
+          workspaceId: this.#mine.workspaceId,
+          id: { in: pictures.map(({ assetId }) => assetId) },
+        },
+        select: { id: true },
+      });
+      const there = new Set(files.map((file) => file.id));
+      await this.#db.personalProjectPicture.createMany({
+        data: pictures
+          .filter(({ assetId }) => there.has(assetId))
+          .map(({ assetId, position }) => ({ ...this.#mine, projectId: id, assetId, position })),
       });
       await this.#db.personalItem.updateMany({
         where: { id: { in: [...taskIds] }, projectId: null, kind: 'TASK', ...this.#mine },
@@ -222,6 +294,56 @@ export class PersonalProjectsService {
       select: { id: true },
     });
     return { project: await this.get(id), taskIds: tasks.map((task) => task.id) };
+  }
+
+  /**
+   * The project's pictures, in the order given: the first three stand on its
+   * folder. Every new one must be a picture this person may see now.
+   *
+   * ONE THEY CANNOT SEE IS KEPT, AFTER THE ONES THEY CAN, WHILE THERE IS ROOM: a
+   * file taken out of the archive comes back here. It gives up its place as soon
+   * as the person needs it, so twelve they can see always fit. One deleted from
+   * Media never comes back, and goes.
+   */
+  async setPictures(projectId: string, assetIds: unknown): Promise<PersonalProjectView> {
+    const wanted = Array.isArray(assetIds) ? assetIds : null;
+    if (!wanted || !wanted.every(isId) || new Set(wanted).size !== wanted.length) {
+      throw invalid('pictures');
+    }
+    if (wanted.length > PERSONAL_PICTURES_MAX) throw invalid('count');
+    // Also holds the project, so two saves at once are one after the other.
+    const { count } = isId(projectId)
+      ? await this.#db.personalProject.updateMany({
+          where: { id: projectId, ...this.#mine },
+          data: { updatedAt: this.#clock.now() },
+        })
+      : { count: 0 };
+    if (count === 0) throw missing();
+    const mine = { projectId, ...this.#mine };
+    const had = await this.#db.personalProjectPicture.findMany({
+      where: mine,
+      orderBy: { position: 'asc' },
+      select: { assetId: true, asset: { select: { deletedAt: true } } },
+    });
+    const files = await this.#db.asset.findMany({
+      where: { AND: [this.#seen, { id: { in: [...wanted, ...had.map((one) => one.assetId)] } }] },
+      select: { id: true },
+    });
+    const seen = new Set(files.map((file) => file.id));
+    const linked = new Set(had.map((one) => one.assetId));
+    // One hidden since the page was opened is not refused; one never here is.
+    if (wanted.some((id) => !seen.has(id) && !linked.has(id))) throw missing();
+    const next = [
+      ...wanted.filter((id) => seen.has(id)),
+      ...had
+        .filter((one) => !seen.has(one.assetId) && one.asset.deletedAt === null)
+        .map((one) => one.assetId),
+    ].slice(0, PERSONAL_PICTURES_MAX);
+    await this.#db.personalProjectPicture.deleteMany({ where: mine });
+    await this.#db.personalProjectPicture.createMany({
+      data: next.map((assetId, position) => ({ ...mine, assetId, position })),
+    });
+    return this.get(projectId);
   }
 
   /** A new link, at the end. */

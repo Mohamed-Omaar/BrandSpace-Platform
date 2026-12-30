@@ -1026,7 +1026,7 @@ take it on trust.
 
 | `/[locale]/settings/data` | **Data controls.** The demo has no data-controls screen — not in `app-1.js`'s navigation, not in `meta`, not in `page()`'s router. It is a settings page listing controls that already live elsewhere, and stating plainly which self-serve controls do not exist | `packages/ui`'s `SettingsSplit`, `Card`, `SectionHeader`, `StatusBadge` and ghost `buttonStyle` links — the SAME composition every other Settings section uses, so it reads as one of them. Nothing new was drawn | D-273 |
 | `/[locale]/notes` | **Notes across the product.** The demo has no notes or conversation route — its approvals, content and campaign placeholders carry no discussion, and there is no inbox of any kind to port | The IDENTICAL composition `/[locale]/notifications` uses — `Card`, `SectionHeader`, `StateMessage`, `StatusBadge`, the same list rows and the same inline-start border plus a worded badge for unread (never colour alone) — so the two inboxes are one design. Each row links back to the subject screen where the existing notes panel lives. Nothing new was drawn | D-276 |
-| `/[locale]/my-space` | **My Space.** The prototype has no personal page | The platform's own cards, segments, menus, dialogs, fields and toasts, in two new arrangements: a grid of widgets and one day drawn across (§6.3.91) | D-628, D-629, D-631 |
+| `/[locale]/my-space` | **My Space.** The prototype has no personal page | The platform's own cards, segments, menus, dialogs, fields and toasts, in two new arrangements: a grid of widgets and one day drawn across (§6.3.91) | D-628, D-629, D-631, D-632 |
 
 | `/[locale]/publishing` | **Publishing — Queue, Published, Failed, Accounts.** The demo has no publishing screen; its closest route is `simpleFeaturePage`. The owner's final IA (D-277 §33) makes publishing one customer concept instead of a technical Integrations page | The `LinkTabs` strip (the existing `Tabs` visual treatment, as URL navigation), `Card`, `SectionHeader`, `StateMessage`, `StatusBadge` and `buttonStyle` actions, with the SAME list rows `/notifications` and `/notes` use. Nothing new was drawn | D-277 |
 
@@ -2853,13 +2853,25 @@ HTML is a reference for behaviour only; none of its code, colours or fonts is us
 - **Reminders:** the checklist's rows, with the day and time under each; a late one says so in words.
 - **The default arrangement** is the demo's: Today and the day beside the checklist and the reminders,
   projects under them, then habits, the focus timer and the notes.
-- **Different from the demo:** "every …" says that repeating is not available yet, so the example in
-  the reminders field does not promise it; the posts count is left out for someone who may not read
+- **Different from the demo:** until D-632 "every …" said that repeating was not available; the posts count is left out for someone who may not read
   posts; explicit dates ("15 October"), "in 30 minutes" and the Arabic hours in words are read too.
+
+**Pictures and repeating (owner, 2026-12-29, D-632)** — from the same demo:
+
+- **Folders:** when one project has pictures, the first three stand in the folder behind a tab, and
+  every folder keeps the same room. Decoration only: the project's name is what is read out.
+- **In the project:** a grid of squares, four across (three on a phone), each with its remove button,
+  and "From Media" last. Choosing happens inside the same dialog: a search, the pictures, a purple ring
+  and a tick on the chosen ones, "Show more", and a button with the count.
+- **Repeat** is a `bs-control` select beside the reminder's time, in My Space and on the Notes page. A
+  repeating reminder says how often in words, and stands on each day it will come; only its waiting
+  time can be dragged.
+- **Different from the demo:** search, "Show more" and the line about the limit of twelve, because a
+  real library is larger than the demo's.
 
 Tests: `tests/e2e/my-space.spec.ts` (geometry, mouse, finger, keyboard, English and Arabic, axe),
 `tests/e2e/my-space-projects.spec.ts` (stage 2), `tests/e2e/my-space-today.spec.ts` (Today, quick add
-and the reminders) and the shared route sweeps.
+and the reminders), `tests/e2e/my-space-pictures-repeats.spec.ts` and the shared route sweeps.
 
 ### 6.3.92 The owner's demo of 2026-12-29: My Space, Brand Brain and Generate (D-630)
 

@@ -37,9 +37,12 @@ export {
   PERSONAL_NOTE_LIST_MAX,
   PERSONAL_NOTE_TITLE_MAX,
   isReminderTimeZone,
+  reminderRepeatOf,
 } from './personal-notes';
 export type {
   PersonalNoteReminderView,
+  PersonalReminderInput,
+  PersonalReminderRepeat,
   PersonalReminderEntry,
   PersonalNoteView,
   PersonalNotesOptions,
@@ -54,8 +57,13 @@ export {
 export type { PersonalItemInput, PersonalItemKind, PersonalItemView } from './personal-space';
 export type { PersonalSpaceOptions } from './personal-values';
 // Stage 2 (D-629) — projects with their links, habits, and what Undo gives back.
-export { PersonalProjectsService } from './personal-projects';
-export type { PersonalProjectInput, PersonalProjectView } from './personal-projects';
+export { PersonalProjectsService, PERSONAL_PICTURES_MAX } from './personal-projects';
+export type {
+  PersonalPictureView,
+  PersonalProjectInput,
+  PersonalProjectView,
+  PersonalProjectsOptions,
+} from './personal-projects';
 export { PersonalHabitsService, PERSONAL_HABIT_DAYS } from './personal-habits';
 export type { PersonalHabitView } from './personal-habits';
 export { openPersonalUndo, signPersonalUndo } from './personal-undo';

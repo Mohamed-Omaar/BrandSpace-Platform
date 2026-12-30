@@ -3,13 +3,7 @@
 import { useId, useState } from 'react';
 import { PrototypeIcon, SegmentPill } from '@brandspace/ui';
 import { clockText, shiftDay } from './days';
-import {
-  readQuick,
-  settleQuick,
-  type QuickItem,
-  type QuickKind,
-  type QuickRead,
-} from './quick-add';
+import { readQuick, settleQuick, type QuickItem, type QuickKind } from './quick-add';
 import { dayText, say, type Words } from './words';
 
 const KINDS = ['TASK', 'EVENT', 'REMINDER'] as const satisfies readonly QuickKind[];
@@ -18,15 +12,14 @@ const KINDS = ['TASK', 'EVENT', 'REMINDER'] as const satisfies readonly QuickKin
 const quoted = (locale: string, title: string) =>
   locale === 'ar' ? `«\u2068${title}\u2069»` : `“\u2068${title}\u2069”`;
 
+const HINT = {
+  none: 'mySpace.quick.understood',
+  other: 'mySpace.quick.once',
+  kind: 'mySpace.quick.onlyReminder',
+} as const;
+
 /** What was read, in words. */
-function hintOf(
-  read: QuickRead,
-  item: QuickItem,
-  kind: QuickKind,
-  today: string,
-  locale: string,
-  t: Words,
-): string {
+function hintOf(item: QuickItem, kind: QuickKind, today: string, locale: string, t: Words): string {
   if (item.title === '') return t['mySpace.item.titleNeeded'] ?? '';
   if (item.past) return t['mySpace.error.past'] ?? '';
   const { date, startMinute } = item;
@@ -41,12 +34,13 @@ function hintOf(
   const what = [
     quoted(locale, item.title),
     t[`mySpace.kind.${kind.toLowerCase()}`],
+    item.repeat ? t[`mySpace.repeat.${item.repeat}`] : null,
     day,
     startMinute === null ? null : clockText(startMinute),
   ]
     .filter(Boolean)
     .join(locale === 'ar' ? '، ' : ', ');
-  return say(t, read.repeats ? 'mySpace.quick.once' : 'mySpace.quick.understood', { what });
+  return say(t, HINT[item.once ?? 'none'], { what });
 }
 
 /** MY SPACE (D-631) — ONE LINE TO ADD ANYTHING. What was understood is said before it is saved. */
@@ -69,10 +63,11 @@ export function QuickAddField({
   readonly onAdd: (kind: QuickKind, item: QuickItem) => Promise<boolean>;
 }) {
   const [line, setLine] = useState('');
-  const [chosen, setChosen] = useState<QuickKind>('TASK');
+  const [chosen, setChosen] = useState<QuickKind | null>(null);
   const hint = useId();
-  const kind = only ?? chosen;
   const read = readQuick(line, today, nowMinute);
+  // Only a reminder repeats, so a line that says to is one, until a kind is chosen.
+  const kind = only ?? chosen ?? (read.repeat ? 'REMINDER' : 'TASK');
   const item = settleQuick(read, kind, today, nowMinute);
   const typed = line.trim() !== '';
   const ready = item.title !== '' && !item.past;
@@ -131,7 +126,7 @@ export function QuickAddField({
         </button>
       </div>
       <p id={hint} className="bsp-ms-hint" role="status" data-testid={`${id}-hint`}>
-        {typed ? hintOf(read, item, kind, today, locale, t) : ''}
+        {typed ? hintOf(item, kind, today, locale, t) : ''}
       </p>
     </form>
   );

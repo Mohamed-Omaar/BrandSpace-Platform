@@ -44,7 +44,7 @@ export function DayActions({
 }: {
   readonly day: string;
   readonly today: string;
-  readonly busy: ReadonlySet<string>;
+  readonly busy: Pick<ReadonlySet<string>, 'has'>;
   readonly weekStartsOn: number;
   readonly locale: string;
   readonly t: Words;
@@ -521,7 +521,9 @@ function Entry({
     entry.type === 'item'
       ? entry.item.doneAt !== null
       : entry.type === 'reminder' && entry.reminder.state === 'DONE';
-  const movable = entry.type === 'item' || (entry.type === 'reminder' && canMove(entry.reminder));
+  const movable =
+    entry.type === 'item' ||
+    (entry.type === 'reminder' && !entry.coming && canMove(entry.reminder));
   return (
     <li
       ref={ref}
