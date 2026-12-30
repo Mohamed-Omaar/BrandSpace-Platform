@@ -295,6 +295,24 @@ export class PersonalNotesService {
   }
 
   /**
+   * Undo of done (D-631): only while the reminder is still done, and at the time
+   * it had. One that had gone out stays gone out, so it is never sent twice; one
+   * that had not is waiting again, and is sent if its time has come.
+   */
+  async undoDone(noteId: string, remindAt: Date): Promise<void> {
+    if (Number.isNaN(remindAt.getTime())) throw invalid('time');
+    const was = { noteId, ...this.#mine, state: 'DONE', remindAt };
+    const back = async (state: 'SENT' | 'PENDING', sentAt: { not: null } | null) =>
+      (
+        await this.#db.personalNoteReminder.updateMany({
+          where: { ...was, sentAt },
+          data: { state, doneAt: null },
+        })
+      ).count;
+    if ((await back('SENT', { not: null })) + (await back('PENDING', null)) === 0) throw missing();
+  }
+
+  /**
    * The titles of these notes, for the person's own notification feed: a
    * `note.reminder` row carries no note text, so the title is read here, in
    * the owner's own workspace-and-person context, when they open the feed.
@@ -319,8 +337,19 @@ export class PersonalNotesService {
    * notes and a reminder on an older note must not vanish from its day.
    */
   async remindersBetween(start: Date, end: Date): Promise<PersonalReminderEntry[]> {
+    return this.#entries({ remindAt: { gte: start, lt: end } });
+  }
+
+  /** Every reminder not done yet, soonest first, whatever its month (D-631). */
+  async openReminders(): Promise<PersonalReminderEntry[]> {
+    return this.#entries({ state: { not: 'DONE' } });
+  }
+
+  async #entries(
+    which: { remindAt: { gte: Date; lt: Date } } | { state: { not: 'DONE' } },
+  ): Promise<PersonalReminderEntry[]> {
     const rows = await this.#db.personalNoteReminder.findMany({
-      where: { ...this.#mine, remindAt: { gte: start, lt: end } },
+      where: { ...this.#mine, ...which },
       orderBy: [{ remindAt: 'asc' }, { id: 'asc' }],
       take: 1000,
       select: { noteId: true, remindAt: true, timeZone: true, state: true },

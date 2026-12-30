@@ -416,6 +416,43 @@ export async function remindNoteAction(
   );
 }
 
+/**
+ * Quick add's reminder (D-631): a note with a reminder, both or neither. The
+ * time is read on the person's own clock, and one already past is refused.
+ */
+export async function addReminderAction(
+  locale: string,
+  input: { readonly title: string; readonly local: string; readonly timeZone: string },
+): Promise<SpaceResult<SpaceNote>> {
+  return answer(() =>
+    inPersonalSpace(localeOf(locale), async ({ notes }) => {
+      const timeZone = String(input.timeZone);
+      if (!isReminderTimeZone(timeZone)) throw new Refused('invalid');
+      const remindAt = instantForIntent(String(input.local), timeZone);
+      if (!remindAt) throw new Refused('invalid');
+      if (remindAt.getTime() <= systemClock.now().getTime()) throw new Refused('past');
+      const { id } = await notes.create({ title: input.title });
+      await notes.setReminder(id, { remindAt, timeZone });
+      return noteOf(await notes.get(id));
+    }),
+  );
+}
+
+/** Undo of done: only while it is still done, at the time it had. */
+export async function undoDoneReminderAction(
+  locale: string,
+  noteId: string,
+  at: string,
+): Promise<SpaceResult<SpaceNote>> {
+  return answer(() =>
+    inPersonalSpace(localeOf(locale), async ({ notes }) => {
+      const id = uuidOf(noteId);
+      await notes.undoDone(id, new Date(String(at)));
+      return noteOf(await notes.get(id));
+    }),
+  );
+}
+
 export async function finishReminderAction(
   locale: string,
   noteId: string,

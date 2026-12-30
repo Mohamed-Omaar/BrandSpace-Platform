@@ -1,10 +1,10 @@
 import { formatLocalTime } from '@brandspace/content';
 import { systemClock } from '@brandspace/shared';
-import { requireWorkspace } from '../../../server/customer-context';
+import { holdsPermission, requireWorkspace } from '../../../server/customer-context';
 import { brandContextFor } from '../../../server/brand-context';
 import { inContentStudio } from '../../../server/content-context';
 import { inPersonalSpace } from '../../../server/personal-notes-context';
-import { habitOf, mySpaceMonth, noteOf, projectOf } from '../../../server/my-space';
+import { habitOf, mySpaceMonth, noteOf, projectOf, reminderOf } from '../../../server/my-space';
 import { translator } from '../../../i18n/messages';
 import { WorkspaceShell } from '../../../components/workspace-shell';
 import { MySpace } from './my-space';
@@ -24,6 +24,8 @@ const WORDS = [
   'mySpace.allHidden',
   'mySpace.undo',
   'mySpace.moved',
+  'mySpace.widget.name.today',
+  'mySpace.widget.name.reminders',
   'mySpace.widget.name.day',
   'mySpace.widget.name.tasks',
   'mySpace.widget.name.notes',
@@ -138,6 +140,26 @@ const WORDS = [
   'mySpace.focus.minutes',
   'mySpace.focus.over.focus',
   'mySpace.focus.over.break',
+  'mySpace.today.tasks',
+  'mySpace.today.events',
+  'mySpace.today.reminders',
+  'mySpace.today.posts',
+  'mySpace.today.next',
+  'mySpace.today.clear',
+  'mySpace.quick.label',
+  'mySpace.quick.kind',
+  'mySpace.quick.example',
+  'mySpace.quick.exampleReminder',
+  'mySpace.quick.add',
+  'mySpace.quick.understood',
+  'mySpace.quick.once',
+  'mySpace.quick.noDay',
+  'mySpace.quick.added',
+  'mySpace.reminders.add',
+  'mySpace.reminders.empty',
+  'mySpace.reminders.tick',
+  'mySpace.reminders.late',
+  'mySpace.reminders.done',
   'mySpace.error.missing',
   'mySpace.error.invalid',
   'mySpace.error.past',
@@ -220,6 +242,7 @@ export default async function MySpacePage({
     await mySpaceMonth(locale, formatLocalTime(now, timezone).slice(0, 7)),
     await inPersonalSpace(locale, async ({ notes, space, projects, habits }) => ({
       notes: (await notes.list()).map(noteOf),
+      openReminders: (await notes.openReminders()).map(reminderOf),
       layout: await space.layout(),
       projects: (await projects.list()).map(projectOf),
       habits: (await habits.list()).map(habitOf),
@@ -245,6 +268,8 @@ export default async function MySpacePage({
         locale={locale}
         t={words}
         first={first}
+        openReminders={own.openReminders}
+        seesPosts={holdsPermission(workspace, 'content.read')}
         firstNotes={own.notes}
         firstProjects={own.projects}
         firstHabits={own.habits}

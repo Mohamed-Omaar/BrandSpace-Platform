@@ -10,6 +10,7 @@ import {
 } from '@brandspace/collaboration/space-layout';
 import { detectedTimeZone } from '../../../components/browser-time-zone';
 import {
+  addReminderAction,
   createItemAction,
   deleteItemAction,
   deleteNoteAction,
@@ -23,9 +24,10 @@ import {
   saveNoteAction,
   searchNotesAction,
   setItemDoneAction,
+  undoDoneReminderAction,
   updateItemAction,
 } from './actions';
-import type { ChecklistTab } from './checklist';
+import { checklist, type ChecklistTab } from './checklist';
 import { DayActions, DayTimeline } from './day-widget';
 import { clockText, splitLocal } from './days';
 import { createFocusStore } from './focus';
@@ -35,7 +37,11 @@ import { ItemDialog } from './item-dialog';
 import { NoteDialog, NotesWidget } from './notes-widget';
 import { ProjectDialog } from './project-dialog';
 import { ProjectsWidget, progressOf } from './projects-widget';
+import { QuickAddField } from './quick-add-field';
+import type { QuickItem, QuickKind } from './quick-add';
+import { RemindersWidget } from './reminders-widget';
 import { TasksWidget } from './tasks-widget';
+import { TodayWidget } from './today-widget';
 import { busyDays, dayEntries, type DayEntry } from './timeline';
 import type {
   SpaceHabit,
@@ -90,6 +96,8 @@ export function MySpace({
   locale,
   t,
   first,
+  openReminders,
+  seesPosts,
   firstNotes,
   firstProjects,
   firstHabits,
@@ -103,6 +111,10 @@ export function MySpace({
   readonly locale: string;
   readonly t: Words;
   readonly first: SpaceMonth;
+  /** Every reminder not done yet, whatever its month. */
+  readonly openReminders: readonly SpaceReminder[];
+  /** May they read the workspace's posts? */
+  readonly seesPosts: boolean;
   readonly firstNotes: readonly SpaceNote[];
   readonly firstProjects: readonly SpaceProject[];
   readonly firstHabits: readonly SpaceHabit[];
@@ -122,7 +134,7 @@ export function MySpace({
     byKey(first.items, (item) => item.id),
   );
   const [reminders, setReminders] = useState<ReadonlyMap<string, SpaceReminder>>(() =>
-    byKey(first.reminders, (reminder) => reminder.noteId),
+    byKey([...openReminders, ...first.reminders], (reminder) => reminder.noteId),
   );
   const [posts, setPosts] = useState<ReadonlyMap<string, SpacePost>>(() =>
     byKey(first.posts, (post) => post.key),
@@ -218,6 +230,11 @@ export function MySpace({
   useEffect(() => {
     void ensureMonth(month);
   }, [ensureMonth, month]);
+  // Today is always here, whatever day is being looked at.
+  const thisMonth = today.slice(0, 7);
+  useEffect(() => {
+    void ensureMonth(thisMonth);
+  }, [ensureMonth, thisMonth]);
 
   // --- items -----------------------------------------------------------------
   const put = (item: SpaceItem) => setItems((have) => new Map(have).set(item.id, item));
@@ -464,6 +481,53 @@ export function MySpace({
     void openNote(openNoteId);
   }, [openNote, openNoteId]);
 
+  // --- one line of text ----------------------------------------------------------
+  const quickAdd = async (kind: QuickKind, item: QuickItem): Promise<boolean> => {
+    const { title, date, startMinute } = item;
+    const added = await whileBusy(async () => {
+      if (kind !== 'REMINDER') {
+        const result = await ask(() =>
+          createItemAction(locale, { ...NEW_TASK, kind, title, date, startMinute }),
+        );
+        if (result.ok) put(result.value);
+        return result.ok;
+      }
+      const local = `${date ?? today}T${clockText(startMinute ?? 0)}`;
+      const result = await ask(() => addReminderAction(locale, { title, local, timeZone: zone }));
+      if (!result.ok) return false;
+      takeNote(result.value);
+      void refreshNotes(search);
+      return true;
+    });
+    if (added) {
+      showToast({
+        tone: 'success',
+        message: say(t, 'mySpace.quick.added', { title }),
+        testId: 'my-space-added',
+      });
+    }
+    return added;
+  };
+  const doneReminder = async (reminder: SpaceReminder) => {
+    const result = await whileBusy(() =>
+      ask(() => finishReminderAction(locale, reminder.noteId, 'done')),
+    );
+    if (!result.ok) return;
+    takeNote(result.value);
+    // The row takes the keyboard's place with it: on to the next, or to the line that adds one.
+    requestAnimationFrame(() => {
+      if (document.activeElement !== document.body) return;
+      document
+        .querySelector<HTMLElement>('[data-widget="reminders"] .bsp-ms-list input')
+        ?.focus({ preventScroll: true });
+    });
+    toastUndo(say(t, 'mySpace.reminders.done', { title: reminder.title }), () => {
+      void ask(() => undoDoneReminderAction(locale, reminder.noteId, reminder.at)).then((back) => {
+        if (back.ok) takeNote(back.value);
+      });
+    });
+  };
+
   /** Run something on the open note, then show the note as it is now. */
   const onNote = async (run: (noteId: string) => Promise<SpaceResult<SpaceNote>>, said: string) => {
     if (!open?.note) return;
@@ -543,6 +607,11 @@ export function MySpace({
     [items, reminders, posts, projects.list],
   );
   const entries = useMemo(() => dayEntries(day, data, localOf), [day, data, localOf]);
+  const todays = useMemo(() => dayEntries(today, data, localOf), [today, data, localOf]);
+  const tasksLeft = useMemo(
+    () => checklist(data.items, today).today.filter((task) => task.doneAt === null).length,
+    [data.items, today],
+  );
   const busyOn = useMemo(() => busyDays(data, localOf), [data, localOf]);
   const addOn = (startMinute: number | null) =>
     setEditing({ item: null, start: { ...NEW_TASK, date: day, startMinute } });
@@ -617,6 +686,30 @@ export function MySpace({
         t={t}
         widgets={[
           {
+            id: 'today',
+            title: t['mySpace.widget.name.today'] ?? '',
+            body: (
+              <TodayWidget
+                today={today}
+                nowMinute={nowMinute}
+                entries={todays}
+                tasksLeft={tasksLeft}
+                seesPosts={seesPosts}
+                locale={locale}
+                t={t}
+              >
+                <QuickAddField
+                  today={today}
+                  nowMinute={nowMinute}
+                  busy={busy}
+                  locale={locale}
+                  t={t}
+                  onAdd={quickAdd}
+                />
+              </TodayWidget>
+            ),
+          },
+          {
             id: 'day',
             title: day === today ? (t['mySpace.day.title'] ?? '') : dayText(locale, day),
             actions: (
@@ -676,6 +769,46 @@ export function MySpace({
             ),
           },
           {
+            id: 'reminders',
+            title: t['mySpace.widget.name.reminders'] ?? '',
+            body: (
+              <RemindersWidget
+                reminders={data.reminders}
+                today={today}
+                busy={busy}
+                localOf={localOf}
+                locale={locale}
+                t={t}
+                onDone={(reminder) => void doneReminder(reminder)}
+                onOpen={(noteId) => void openNote(noteId)}
+              >
+                <QuickAddField
+                  only="REMINDER"
+                  today={today}
+                  nowMinute={nowMinute}
+                  busy={busy}
+                  locale={locale}
+                  t={t}
+                  onAdd={quickAdd}
+                />
+              </RemindersWidget>
+            ),
+          },
+          {
+            id: 'projects',
+            title: t['mySpace.widget.name.projects'] ?? '',
+            body: (
+              <ProjectsWidget
+                projects={projects.list}
+                progress={progress}
+                locale={locale}
+                t={t}
+                onAdd={() => openFolder(null)}
+                onOpen={openFolder}
+              />
+            ),
+          },
+          {
             id: 'notes',
             title: t['mySpace.widget.name.notes'] ?? '',
             actions: (
@@ -698,20 +831,6 @@ export function MySpace({
                 t={t}
                 onSearch={onSearch}
                 onOpen={(noteId) => void openNote(noteId)}
-              />
-            ),
-          },
-          {
-            id: 'projects',
-            title: t['mySpace.widget.name.projects'] ?? '',
-            body: (
-              <ProjectsWidget
-                projects={projects.list}
-                progress={progress}
-                locale={locale}
-                t={t}
-                onAdd={() => openFolder(null)}
-                onOpen={openFolder}
               />
             ),
           },

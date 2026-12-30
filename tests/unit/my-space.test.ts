@@ -17,6 +17,11 @@ import {
   signPersonalUndo,
 } from '../../packages/collaboration/src/personal-undo';
 import { parseSpaceLayout as parseAsStage1 } from './fixtures/space-layout-stage-1';
+import {
+  DEFAULT_SPACE_LAYOUT as STAGE_2_DEFAULT,
+  parseSpaceLayout as parseAsStage2,
+  storedSpaceLayout as storedByStage2,
+} from './fixtures/space-layout-stage-2';
 import { checklist } from '../../apps/dashboard/src/app/[locale]/my-space/checklist';
 import {
   clockText,
@@ -80,13 +85,14 @@ describe('the layout', () => {
       [],
       'x',
       {},
-      { ...DEFAULT_SPACE_LAYOUT, version: 3 },
+      { ...DEFAULT_SPACE_LAYOUT, version: 4 },
+      { ...DEFAULT_SPACE_LAYOUT, version: 2 },
       { ...DEFAULT_SPACE_LAYOUT, version: 1 },
       { ...DEFAULT_SPACE_LAYOUT, hidden: ['weather'] },
       { ...DEFAULT_SPACE_LAYOUT, hidden: ['day', 'day'] },
       { ...DEFAULT_SPACE_LAYOUT, wide: rest },
       { ...DEFAULT_SPACE_LAYOUT, wide: [first, first, first] },
-      { ...DEFAULT_SPACE_LAYOUT, wide: [{ ...first, x: 1 }, ...rest] },
+      { ...DEFAULT_SPACE_LAYOUT, wide: [{ ...first, x: 5 }, ...rest] },
       { ...DEFAULT_SPACE_LAYOUT, wide: [{ ...first, h: 1 }, ...rest] },
       { ...DEFAULT_SPACE_LAYOUT, wide: [{ ...first, h: 2.5 }, ...rest] },
       { ...DEFAULT_SPACE_LAYOUT, wide: [{ ...first, y: 1e9 }, ...rest] },
@@ -137,7 +143,7 @@ describe('a layout saved by stage 1', () => {
   it('is one stage 1 reads, and keeps every place, size and hidden widget', () => {
     expect(parseAsStage1(SAVED_BY_STAGE_1)).toEqual(SAVED_BY_STAGE_1);
     const layout = parseSpaceLayout(SAVED_BY_STAGE_1)!;
-    expect(layout.version).toBe(2);
+    expect(layout.version).toBe(3);
     expect(layout.hidden).toEqual(['notes']);
     for (const width of SPACE_WIDTHS) {
       const old = layout[width].filter((box) => FIRST.includes(box.id));
@@ -170,6 +176,53 @@ describe('a layout saved by stage 1', () => {
   });
 });
 
+const SECOND = STAGE_2_DEFAULT.wide.map((box) => box.id as string);
+
+describe('a layout saved by stage 2', () => {
+  // Moved, resized and with two hidden, as a person may have left it on staging.
+  const mine = {
+    ...STAGE_2_DEFAULT,
+    hidden: ['notes', 'habits'] as const,
+    wide: STAGE_2_DEFAULT.wide.map((box) =>
+      box.id === 'focus' ? { ...box, x: 0, y: 30, w: 6, h: 12 } : box,
+    ),
+  };
+  const row: unknown = JSON.parse(JSON.stringify(storedByStage2(mine)));
+
+  it('keeps every place, size and hidden widget, with the new ones below, shown', () => {
+    expect(parseAsStage2(row)).toEqual(mine);
+    const layout = parseSpaceLayout(row)!;
+    expect(layout.version).toBe(3);
+    expect(layout.hidden).toEqual(mine.hidden);
+    for (const width of SPACE_WIDTHS) {
+      const old = layout[width].filter((box) => SECOND.includes(box.id));
+      expect(old).toEqual(mine[width]);
+      const bottom = Math.max(...old.map((box) => box.y + box.h));
+      const added = layout[width].filter((box) => !SECOND.includes(box.id));
+      expect(added.map((box) => box.id).sort()).toEqual(['reminders', 'today']);
+      expect(added.every((box) => box.y >= bottom)).toBe(true);
+      expect(tidy(added)).toBe(true);
+    }
+    expect(parseSpaceLayout(storedSpaceLayout(layout))).toEqual(layout);
+  });
+
+  it('sent by a page still open from stage 2, leaves the newer widgets as they were', () => {
+    const last = { ...DEFAULT_SPACE_LAYOUT, hidden: ['today', 'day'] } as SpaceLayout;
+    expect(parseSpaceLayout(mine, last)!.hidden).toEqual(['notes', 'habits', 'today']);
+  });
+
+  it('the lowest one there can be still upgrades to one that can be saved', () => {
+    const low = (box: SpaceBox) => ({ ...box, y: 144, h: 24 });
+    const layout = parseSpaceLayout({
+      ...STAGE_2_DEFAULT,
+      wide: STAGE_2_DEFAULT.wide.map(low),
+      medium: STAGE_2_DEFAULT.medium.map(low),
+      narrow: STAGE_2_DEFAULT.narrow.map(low),
+    })!;
+    expect(parseSpaceLayout(storedSpaceLayout(layout))).toEqual(layout);
+  });
+});
+
 describe('a layout saved by this release', () => {
   const same = { ...DEFAULT_SPACE_LAYOUT };
   const upsideDown = {
@@ -186,7 +239,7 @@ describe('a layout saved by this release', () => {
   it.each<[string, SpaceLayout]>([
     ['as it comes', same],
     ['with a new widget hidden', hide('habits')],
-    ['with every new widget hidden', hide('projects', 'habits', 'focus')],
+    ['with every new widget hidden', hide('today', 'reminders', 'projects', 'habits', 'focus')],
     ['with an old and a new one hidden', hide('notes', 'focus')],
     ['with all of them hidden', hide(...SPACE_WIDGETS)],
     ['with everything tall and the old ones last', upsideDown],
@@ -207,9 +260,21 @@ describe('a layout saved by this release', () => {
     }
     // And what stage 1 then saves over it is read here again.
     expect(parseSpaceLayout(before)).not.toBeNull();
+
+    // Stage 2 reads its six in full, not only the first three.
+    const second = parseAsStage2(row)!;
+    expect(second.hidden).toEqual(layout.hidden.filter((id) => SECOND.includes(id)));
+    for (const width of SPACE_WIDTHS) {
+      const known = layout[width].filter((box) => SECOND.includes(box.id));
+      expect(second[width]).toEqual(pack(known, [], width));
+    }
+    const again = parseSpaceLayout(JSON.parse(JSON.stringify(storedByStage2(second))))!;
+    for (const width of SPACE_WIDTHS) {
+      expect(again[width].filter((box) => SECOND.includes(box.id))).toEqual(second[width]);
+    }
   });
 
-  it('however it was moved, stage 1 reads it', () => {
+  it('however it was moved, the earlier releases read it', () => {
     for (const width of SPACE_WIDTHS) {
       let boxes: SpaceBox[] = [...DEFAULT_SPACE_LAYOUT[width]];
       for (let step = 0; step < 300; step += 1) {
@@ -222,7 +287,9 @@ describe('a layout saved by this release', () => {
             : moveTo(boxes, hidden, width, id, to);
         const layout: SpaceLayout = { ...DEFAULT_SPACE_LAYOUT, hidden, [width]: boxes };
         expect(parseSpaceLayout(layout), `${width} ${step}`).not.toBeNull();
-        expect(parseAsStage1(storedSpaceLayout(layout)), `${width} ${step}`).not.toBeNull();
+        const row = storedSpaceLayout(layout);
+        expect(parseAsStage1(row), `${width} ${step}`).not.toBeNull();
+        expect(parseAsStage2(row['v2']), `${width} ${step}`).not.toBeNull();
       }
     }
   });
@@ -255,16 +322,16 @@ describe('the grid', () => {
 
   it('a widget dropped above another goes first; one moved by keys passes the next', () => {
     expect(at(moveTo(wide, [], 'wide', 'notes', { x: 5, y: 0 }), 'notes').y).toBe(0);
-    const down = nudge(wide, [], 'wide', 'day', { x: 0, y: 1 });
-    expect(at(down, 'day').y).toBeGreaterThan(0);
-    expect(at(nudge(down, [], 'wide', 'day', { x: 0, y: -1 }), 'day').y).toBe(0);
-    expect(nudge(wide, [], 'wide', 'day', { x: 0, y: -1 })).toEqual(wide);
+    const down = nudge(wide, [], 'wide', 'today', { x: 0, y: 1 });
+    expect(at(down, 'today').y).toBeGreaterThan(0);
+    expect(at(nudge(down, [], 'wide', 'today', { x: 0, y: -1 }), 'today').y).toBe(0);
+    expect(nudge(wide, [], 'wide', 'today', { x: 0, y: -1 })).toEqual(wide);
   });
 
   it('hiding a widget closes its gap, and showing it brings it back as it was', () => {
-    const hidden = pack(wide, ['day'], 'wide');
+    const hidden = pack(wide, ['today'], 'wide');
     expect(at(hidden, 'tasks').y).toBe(0);
-    expect(at(hidden, 'day')).toEqual(at(wide, 'day'));
+    expect(at(hidden, 'today')).toEqual(at(wide, 'today'));
   });
 });
 

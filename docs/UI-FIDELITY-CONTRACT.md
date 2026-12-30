@@ -1026,7 +1026,7 @@ take it on trust.
 
 | `/[locale]/settings/data` | **Data controls.** The demo has no data-controls screen — not in `app-1.js`'s navigation, not in `meta`, not in `page()`'s router. It is a settings page listing controls that already live elsewhere, and stating plainly which self-serve controls do not exist | `packages/ui`'s `SettingsSplit`, `Card`, `SectionHeader`, `StatusBadge` and ghost `buttonStyle` links — the SAME composition every other Settings section uses, so it reads as one of them. Nothing new was drawn | D-273 |
 | `/[locale]/notes` | **Notes across the product.** The demo has no notes or conversation route — its approvals, content and campaign placeholders carry no discussion, and there is no inbox of any kind to port | The IDENTICAL composition `/[locale]/notifications` uses — `Card`, `SectionHeader`, `StateMessage`, `StatusBadge`, the same list rows and the same inline-start border plus a worded badge for unread (never colour alone) — so the two inboxes are one design. Each row links back to the subject screen where the existing notes panel lives. Nothing new was drawn | D-276 |
-| `/[locale]/my-space` | **My Space.** The prototype has no personal page | The platform's own cards, segments, menus, dialogs, fields and toasts, in two new arrangements: a grid of widgets and one day drawn across (§6.3.91) | D-628, D-629 |
+| `/[locale]/my-space` | **My Space.** The prototype has no personal page | The platform's own cards, segments, menus, dialogs, fields and toasts, in two new arrangements: a grid of widgets and one day drawn across (§6.3.91) | D-628, D-629, D-631 |
 
 | `/[locale]/publishing` | **Publishing — Queue, Published, Failed, Accounts.** The demo has no publishing screen; its closest route is `simpleFeaturePage`. The owner's final IA (D-277 §33) makes publishing one customer concept instead of a technical Integrations page | The `LinkTabs` strip (the existing `Tabs` visual treatment, as URL navigation), `Card`, `SectionHeader`, `StateMessage`, `StatusBadge` and `buttonStyle` actions, with the SAME list rows `/notifications` and `/notes` use. Nothing new was drawn | D-277 |
 
@@ -2844,5 +2844,34 @@ HTML is a reference for behaviour only; none of its code, colours or fonts is us
 - **On the day:** a project's goal date is an any-time chip on the neutral sunken surface, which says
   "Project goal" in words.
 
+**Today, quick add and Reminders (owner, 2026-12-29, D-631)** — ported from the owner's demo
+(§6.3.92) in the platform's own tokens:
+
+- **Today:** the weekday in the largest figures of the existing scale, the counts as chips on the same
+  tints the timeline uses, what is next in one line, and the quick-add field at the foot. Under the
+  field, what was understood, in words.
+- **Reminders:** the checklist's rows, with the day and time under each; a late one says so in words.
+- **The default arrangement** is the demo's: Today and the day beside the checklist and the reminders,
+  projects under them, then habits, the focus timer and the notes.
+- **Different from the demo:** "every …" says that repeating is not available yet, so the example in
+  the reminders field does not promise it; the posts count is left out for someone who may not read
+  posts; explicit dates ("15 October"), "in 30 minutes" and the Arabic hours in words are read too.
+
 Tests: `tests/e2e/my-space.spec.ts` (geometry, mouse, finger, keyboard, English and Arabic, axe),
-`tests/e2e/my-space-projects.spec.ts` (stage 2) and the shared route sweeps.
+`tests/e2e/my-space-projects.spec.ts` (stage 2), `tests/e2e/my-space-today.spec.ts` (Today, quick add
+and the reminders) and the shared route sweeps.
+
+### 6.3.92 The owner's demo of 2026-12-29: My Space, Brand Brain and Generate (D-630)
+
+The reference for three designs, approved by the owner: `brandspace-reference.zip`, SHA-256
+`6ed5cccda1ef6db39fe5f721b422ee4e48873be146a92144bea876f6537a6d89`, made from staging 687c67a.
+
+- **My Space** (`/[locale]/my-space`): `source/my-space/` and `screens/01-*` in the zip. Extends §6.3.91.
+- **Brand Brain** (`/[locale]/brand-brain`): `source/brand-brain/` and `screens/02-*` to `04-*`.
+  Replaces the prototype's composition once its PR merges; until then §4 stands.
+- **Generate** (`/[locale]/creative`): `source/generate-and-brand-kit/` and `screens/04-*` to `09-*`.
+  Replaces the prototype's composition once its PR merges; until then today's screen stands.
+
+**An owner-authorised exception to D-468** for these routes only. Layout and behaviour come from the
+demo; tokens, colours, shadows and formal Arabic stay the product's, and the demo's glass look is not
+taken. What has no real data behind it is left out.
