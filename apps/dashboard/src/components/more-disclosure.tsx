@@ -11,7 +11,8 @@ import { useEffect, useRef, type ReactNode } from 'react';
  *
  * A native disclosure (opens without script and from the keyboard); with
  * script it closes on a press outside, on Escape, and when a link or button
- * inside it is followed with `closeOnPick`.
+ * inside it is followed with `closeOnPick` (`data-keep-open` on a button that
+ * only turns the panel's own page keeps it open).
  */
 export function MoreDisclosure({
   label,
@@ -51,7 +52,9 @@ export function MoreDisclosure({
         panel.querySelector('summary')?.focus();
         return;
       }
-      if (!panel.contains(event.target as Node)) panel.open = false;
+      // The path of the press, not where its button is now: a button that turns
+      // the panel's own page is already gone from it when this runs.
+      if (!event.composedPath().includes(panel)) panel.open = false;
     };
     /*
      * Round 4 (5.1) — CLOSED ON THE CLICK, NOT ON THE PRESS. Closing on
@@ -75,7 +78,8 @@ export function MoreDisclosure({
       onClick={(event) => {
         if (!closeOnPick || !ref.current) return;
         const picked = (event.target as HTMLElement).closest('a, button');
-        if (picked && !picked.matches('summary, summary *')) ref.current.open = false;
+        if (picked && !picked.matches('summary, summary *, [data-keep-open]'))
+          ref.current.open = false;
       }}
     >
       {summary !== undefined ? (

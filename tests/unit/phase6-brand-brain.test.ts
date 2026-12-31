@@ -31,10 +31,10 @@ describe('D-294 · Brand Brain says what it knows, in counts', () => {
    * extraction, or "not recorded" when nothing was.
    */
   it('every inbox candidate shows a confidence label and the recorded reason for it', () => {
-    const inbox = read('apps/dashboard/src/app/[locale]/brand-brain/review-inbox.tsx');
+    const inbox = read('apps/dashboard/src/app/[locale]/brand-brain/next-up.tsx');
     // D-468: the label sits in the prototype's confidence pill, with the reason.
     expect(inbox).toMatch(
-      /data-testid=\{`intel-confidence-\$\{current\.id\}`\}\s*>\s*\{current\.confidenceLabel\}[\s\S]{0,160}?\{current\.confidenceWhy\}\s*<\/span>/,
+      /data-testid=\{`intel-confidence-\$\{id\}`\}\s*>\s*\{candidate\.confidenceLabel\}[\s\S]{0,160}?\{candidate\.confidenceWhy\}\s*<\/span>/,
     );
   });
 

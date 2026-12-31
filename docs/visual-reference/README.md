@@ -1,5 +1,8 @@
 # The approved visual reference
 
+`brand-brain-2026-12-31/` is not a reference: it is pictures of the finished Brand Brain page (D-633),
+taken from the product with a fictional café.
+
 ## `prototype-2026-09-27/` — the BrandSpace design canvas, 2026-09-27
 
 Four files, copied **unchanged** from the archive the owner supplied on 2026-10-02

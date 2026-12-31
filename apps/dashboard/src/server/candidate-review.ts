@@ -43,6 +43,8 @@ export function reviewCandidateInputFrom(formData: FormData): ReviewCandidateInp
       ? { title: localized(formData, 'title'), body: localized(formData, 'body') }
       : {}),
     ...(formData.get('reason') ? { reason: String(formData.get('reason')) } : {}),
+    // D-633 — "we do" or "we don't", chosen by the reviewer.
+    ...(formData.get('fileAs') ? { fileAs: String(formData.get('fileAs')) } : {}),
   });
 }
 
@@ -92,5 +94,6 @@ export function applyCandidateReview(
     actor,
     policy: staleness,
     acceptedInSetup,
+    fileAs: input.fileAs,
   });
 }

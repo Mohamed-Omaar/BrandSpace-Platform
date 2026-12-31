@@ -100,6 +100,8 @@ export const reviewCandidateSchema = z
     title: localizedTextSchema(MAX_TITLE_CHARS).optional(),
     body: localizedTextSchema(MAX_BODY_CHARS).optional(),
     reason: trimmed(MAX_REASON_CHARS).optional(),
+    /** D-633 — which side a rule is filed under, when its source did not say. */
+    fileAs: z.enum(['do', 'dont']).optional(),
   })
   .refine((v) => (v.decision === 'accept_edited' ? Boolean(v.title && v.body) : true), {
     message: 'An edited acceptance must carry the edited title and body.',

@@ -24,13 +24,13 @@
       "size": 4
     },
     "packages/ui/src/prototype.css": {
-      "border-width": 185,
+      "border-width": 179,
       "font-family": 3,
-      "letter-spacing": 37,
-      "lit-token": 451,
+      "letter-spacing": 36,
+      "lit-token": 443,
       "radius": 1,
       "shadow": 23,
-      "size": 53,
+      "size": 52,
       "spacing": 3
     },
     "packages/ui/src/tokens.css": {
@@ -240,9 +240,6 @@
     "apps/dashboard/src/app/[locale]/brand-brain/area-drawer.tsx": {
       "inline-style": 1
     },
-    "apps/dashboard/src/app/[locale]/brand-brain/brand-brain-view.tsx": {
-      "inline-style": 1
-    },
     "apps/dashboard/src/app/[locale]/brand-brain/brand-orb.tsx": {
       "colour": 1
     },
@@ -251,10 +248,6 @@
     },
     "apps/dashboard/src/app/[locale]/brand-brain/page.tsx": {
       "inline-style": 6
-    },
-    "apps/dashboard/src/app/[locale]/brand-brain/voice-card.tsx": {
-      "inline-style": 15,
-      "numeric-style": 1
     },
     "apps/dashboard/src/app/[locale]/calendar/calendar-view.tsx": {
       "inline-style": 17

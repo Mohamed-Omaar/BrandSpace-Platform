@@ -2,18 +2,17 @@
 
 import Link from 'next/link';
 import { MoreDisclosure } from '../../../components/more-disclosure';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import type { MessageKey } from '../../../i18n/messages';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useT } from '../../../i18n/words-context';
-import { BrandOrb, type OrbNode } from './brand-orb';
 import { AreaDrawer, type DrawerPrefill, type QuestionFocus } from './area-drawer';
-import { ReviewInbox, type ConfidentPreviewEntry } from './review-inbox';
-import { VoiceCard } from './voice-card';
+import { FactGroups } from './fact-groups';
+import { KnowledgeTop } from './knowledge-top';
+import { NextUp, type ConfidentPreviewEntry, type QueueFilter } from './next-up';
+import { VoiceTab } from './voice-tab';
 import { LookCard, type LookViewData } from './look-card';
 import { SourceRow, type SourceRowData } from './source-row';
 import { ConfirmDialog, SegmentPill, prefersReducedMotion } from '@brandspace/ui';
 import {
-  acceptConfidentCandidatesAction,
   mergeDuplicatesAction,
   uploadSourceAction as uploadFormAction,
   readWebsiteAction,
@@ -33,22 +32,22 @@ import { useRouter } from 'next/navigation';
 import { SubmitButton } from '../../../components/pending-submit';
 
 /**
- * The Brand Brain client island — PORTED from the approved prototype (D-468):
- * `docs/visual-reference/prototype-2026-09-27/Main.dc.html`, lines 757–926.
+ * The Brand Brain client island — the composition the owner approved for it
+ * (D-633, an exception to D-468), in the product's own tokens.
  *
- * Four tabs in the prototype's segmented switch. KNOWLEDGE is the hero (the
- * orb beside the count), "What's missing", the To review banner with its
- * confident-ones card and the one review card, and the ten area cards — or,
- * with an area open, that area in place of the grid (the prototype's inline
- * area view; it was a drawer). LOOK & VOICE and SOURCES are the prototype's
- * cards; TALK WITH THE BRAND is its chat card.
+ * Three tabs. KNOWLEDGE is the top card (a small orb, the facts, the areas
+ * complete, "Add knowledge"), the one "Next up" queue, and every fact in plain
+ * rows — or, with an area open, that area's view in their place. VOICE is how
+ * the brand speaks. BRAND KIT is its logo, colours and fonts. "Sources" and
+ * "Ask the brand" are buttons beside the tabs: one opens the files and website
+ * the facts came from, the other the Copilot (D-594 — there is one assistant).
  *
  * THE DATA IS THE WORKSPACE'S, VALUE FOR VALUE: every number was computed on
- * the server from stored state. The allowed differences are listed in
- * docs/UI-FIDELITY-CONTRACT.md §4.5 (Brand Brain).
+ * the server from stored state.
  */
 
-export type BrandBrainTab = 'knowledge' | 'look' | 'sources';
+export type BrandBrainTab = 'knowledge' | 'voice' | 'look' | 'sources';
+export type { QueueFilter };
 
 export interface AreaItemData {
   readonly id: string;
@@ -73,6 +72,8 @@ export interface AreaItemData {
   readonly memoryDepth: number;
   readonly version: number;
   readonly stale: boolean;
+  /** When it was last written, in milliseconds: the rows show the newest first. */
+  readonly updatedAt: number;
   /** D6 — the fact's last valid day (`YYYY-MM-DD`, workspace-local), or null. */
   readonly validUntil: string | null;
   /** D6 — that day has passed in the workspace's time zone: not used in writing. */
@@ -93,7 +94,7 @@ export interface AreaItemData {
   readonly usedInPosts: number;
 }
 
-/** C4 + decision 2.b — the one Voice card, from TONE_OF_VOICE and DO_DONT facts. */
+/** C4 + decision 2.b — the Voice tab, from TONE_OF_VOICE and DO_DONT facts. */
 export interface VoiceData {
   readonly words: AreaItemData | null;
   readonly tone: readonly AreaItemData[];
@@ -102,14 +103,14 @@ export interface VoiceData {
   readonly unsorted: readonly AreaItemData[];
 }
 
-/** Q19 — one of "What's missing". */
+/** Q19 — a key question with no answer. */
 export interface MissingQuestionData {
   readonly area: string;
   readonly areaLabel: string;
   readonly itemKey: string;
   readonly prompt: string;
   /** Fix PR 2c — what the chip reads: the short wording, or the question. */
-  readonly chip?: string;
+  readonly chip: string;
 }
 
 /** D-294 — one of the four memories, counted. */
@@ -150,7 +151,6 @@ export interface CandidateData {
   readonly itemKey: string;
   readonly title: string;
   readonly body: string;
-  readonly confidencePercent: number;
   /** D4 — High / Medium / Low, translated, from the configured thresholds. */
   readonly confidenceLabel: string;
   /** The configured band the label names — it picks the prototype's pill. */
@@ -163,11 +163,14 @@ export interface CandidateData {
   /** D4 — the approved fact this would replace, shown beside it. */
   readonly replaced: {
     readonly area: string;
+    readonly itemId: string;
     readonly title: string;
     readonly body: string;
   } | null;
   /** Decision 2.a — false where precedence refuses a plain accept (D-65). */
   readonly acceptAllowed: boolean;
+  /** D-633 — a rule that says neither "do" nor "don't": the reviewer picks. */
+  readonly needsSide: boolean;
   readonly evidence: readonly string[];
   readonly replacesExisting: boolean;
   /** P6-11 — an analytics inference or a document extract; D7 — or a member's proposal. */
@@ -204,30 +207,10 @@ export interface BrandBrainPermissions {
   readonly aiOff?: boolean;
 }
 
-/**
- * The demo's glyph for each card.
- *
- * Eight are the demo's own, taken from its markup. STRATEGY and LEARNINGS have
- * no demo card — the demo shows eight areas and the product has ten (D-87) — so
- * they take the demo's own intelligence mark and its sibling rather than a
- * glyph from somewhere else.
- */
-const AREA_GLYPHS: Record<string, string> = {
-  IDENTITY: '◇',
-  AUDIENCE: '◎',
-  TONE_OF_VOICE: '✎',
-  OFFERS: '▦',
-  PROOF_POINTS: '✓',
-  DO_DONT: '↔',
-  COMPETITORS: '⌁',
-  GLOSSARY: 'Aa',
-  STRATEGY: '✧',
-  LEARNINGS: '✦',
-};
-
 export function BrandBrainView({
   locale,
   brandId,
+  brandName,
   understanding,
   layers,
   missing,
@@ -235,7 +218,8 @@ export function BrandBrainView({
   look,
   initialTab,
   focusCandidateId,
-  reviewOpen = false,
+  initialQueue,
+  today,
   confident,
   copilotHref,
   profileHref,
@@ -244,7 +228,6 @@ export function BrandBrainView({
   totalQuestions,
   totalActiveItems,
   sourceCount,
-  orbNodes,
   areas,
   candidates,
   sources,
@@ -262,10 +245,11 @@ export function BrandBrainView({
   sourceRules?: UploadRules | null;
   locale: string;
   brandId: string;
+  brandName: string;
   /** "BrandSpace understands this brand from 12 approved facts…" — counted, never scored. */
   understanding: string;
   layers: readonly LayerData[];
-  /** Q19 — the first unanswered key questions ("What's missing"). */
+  /** Q19 — every unanswered key question, in the queue's order. */
   missing: readonly MissingQuestionData[];
   voice: VoiceData;
   /**
@@ -281,10 +265,12 @@ export function BrandBrainView({
     readonly canUpload: boolean;
   } | null;
   initialTab: BrandBrainTab;
-  /** `?candidate=` — the review opens on this candidate. */
+  /** `?candidate=` — the queue starts at this candidate. */
   focusCandidateId: string | null;
-  /** The review card was open when its form posted: it stays open on the way back. */
-  reviewOpen?: boolean;
+  /** D-633 — which part of "Next up" the person was working through. */
+  initialQueue: QueueFilter;
+  /** Today in the workspace's calendar (`YYYY-MM-DD`). */
+  today: string;
   /** D4 — the preview for "Accept the confident ones". Empty without review rights. */
   confident: readonly ConfidentPreviewEntry[];
   /** The global Copilot, scoped to Brand Brain; null when the member may not use it. */
@@ -298,7 +284,6 @@ export function BrandBrainView({
   totalQuestions: number;
   totalActiveItems: number;
   sourceCount: number;
-  orbNodes: readonly OrbNode[];
   areas: readonly AreaCardData[];
   candidates: readonly CandidateData[];
   sources: readonly SourceData[];
@@ -331,51 +316,27 @@ export function BrandBrainView({
   const [focus, setFocus] = useState<QuestionFocus | null>(
     initialFocus ? { itemKey: initialFocus.itemKey, prompt: initialFocus.prompt } : null,
   );
-  const [approveAll, setApproveAll] = useState(false);
-  const [inboxArea, setInboxArea] = useState<string | null>(null);
-  const [rvOpen, setRvOpen] = useState(reviewOpen || focusCandidateId !== null);
-  const [bulkOpen, setBulkOpen] = useState(false);
+  const [editFact, setEditFact] = useState<string | null>(null);
+  const [filter, setFilter] = useState<QueueFilter>(focusCandidateId ? 'review' : initialQueue);
+  const [candidateFirst, setCandidateFirst] = useState<string | null>(focusCandidateId);
   const [pendingDrop, setPendingDrop] = useState<{ file: File; area: string | null } | null>(null);
   const [chosenName, setChosenName] = useState<string | null>(null);
   const uploadRef = useRef<HTMLFormElement | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
   const dropAreaRef = useRef<HTMLInputElement | null>(null);
-  const inboxRef = useRef<HTMLElement | null>(null);
+  const queueRef = useRef<HTMLElement | null>(null);
+  const websiteRef = useRef<HTMLFormElement | null>(null);
+  const toWebsite = useRef(false);
   const tabsRef = useRef<HTMLDivElement | null>(null);
 
-  const byArea = new Map(areas.map((a) => [a.area, a]));
-  /*
-   * WHAT NEEDS ATTENTION, beyond what the card already says: unanswered key
-   * questions are its chips and waiting facts are the To review banner, so
-   * only the other reasons (stale, expired, in conflict) ride at its end —
-   * where the prototype puts "1 expired fact" — one pill per reason.
-   */
-  const attentionPills = [
-    ...new Set(
-      areas.flatMap((area) =>
-        area.status === 'EMPTY'
-          ? []
-          : area.attentionCodes.filter(
-              (code) => code !== 'unanswered_questions' && code !== 'pending_review',
-            ),
-      ),
-    ),
-  ].map((code) => {
-    const named = areas.filter((area) => area.attentionCodes.includes(code));
-    const index = named[0]?.attentionCodes.indexOf(code) ?? -1;
-    return {
-      code,
-      label: index >= 0 ? (named[0]?.attention[index] ?? code) : code,
-      areas: named.map((area) => area.label),
-    };
-  });
+  const byArea = useMemo(() => new Map(areas.map((a) => [a.area, a])), [areas]);
   const pendingTotal = areas.reduce((sum, area) => sum + area.pendingCandidates, 0);
-  const expiredFacts = areas.reduce(
-    (sum, area) => sum + area.items.filter((item) => item.expired).length,
-    0,
+  const expired = areas.flatMap((area) =>
+    area.items
+      .filter((item) => item.expired)
+      .map((item) => ({ area: area.area, areaLabel: area.label, item })),
   );
   const readySources = sources.filter((source) => source.status === 'READY').length;
-  const missingCount = Math.max(0, totalQuestions - answered);
 
   /*
    * THE TAB IS AN ADDRESS (D1): it is written into `?tab=` without a
@@ -395,7 +356,7 @@ export function BrandBrainView({
   }, []);
 
   /*
-   * PR B (D-594) — ONE ASSISTANT. "Ask the brand", the orb's centre and an
+   * PR B (D-594) — ONE ASSISTANT. "Ask the brand", the orb and an
    * area's "Ask Copilot" open the Copilot's side panel on this page (Brand
    * Brain is its surface, this brand its brand), an area's question put in the
    * box and never sent. Where no panel answers the request, the Copilot page
@@ -421,7 +382,7 @@ export function BrandBrainView({
   );
 
   /**
-   * A file dropped on the orb or a node, or chosen with "Upload files".
+   * A file dropped on the orb or an area, or chosen under "Add knowledge".
    *
    * It does NOT upload silently. The file is placed on the real upload form —
    * on the Sources tab — and the customer confirms: an upload consumes storage,
@@ -453,124 +414,137 @@ export function BrandBrainView({
     setPendingDrop(null);
   }, [tab, pendingDrop]);
 
-  /** Q19 — "What's missing": open the area with that question in the add form. */
-  const askMissing = useCallback((entry: MissingQuestionData) => {
-    setFocus({ itemKey: entry.itemKey, prompt: entry.prompt });
-    setOpenArea(entry.area);
-  }, []);
+  /** "Read my website": the website card of Sources, with its button under the finger. */
+  const onWebsite = useCallback(() => {
+    toWebsite.current = true;
+    setTab('sources');
+  }, [setTab]);
+  useEffect(() => {
+    if (tab !== 'sources' || !toWebsite.current) return;
+    toWebsite.current = false;
+    const form = websiteRef.current;
+    form?.scrollIntoView({ behavior: prefersReducedMotion() ? 'auto' : 'smooth', block: 'center' });
+    form?.querySelector('button')?.focus({ preventScroll: true });
+  }, [tab]);
 
-  /** "Review one by one", or an area's candidates: the one review card. */
-  const openReview = useCallback((area: string | null) => {
-    setBulkOpen(false);
-    setInboxArea(area);
-    setRvOpen(true);
-    window.requestAnimationFrame(() =>
-      inboxRef.current?.scrollIntoView({
-        behavior: prefersReducedMotion() ? 'auto' : 'smooth',
-        block: 'start',
-      }),
-    );
-  }, []);
+  const showArea = useCallback(
+    (area: string, factId: string | null = null) => {
+      setTab('knowledge');
+      setFocus(null);
+      setEditFact(factId);
+      setOpenArea(area);
+    },
+    [setTab],
+  );
+
+  /** One fact of the queue first: an area's "Review", or a suggestion on Voice. */
+  const openReview = useCallback(
+    (candidateId: string | null) => {
+      setTab('knowledge');
+      setOpenArea(null);
+      setFocus(null);
+      setFilter('review');
+      setCandidateFirst(candidateId);
+      window.requestAnimationFrame(() =>
+        queueRef.current?.scrollIntoView({
+          behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+          block: 'start',
+        }),
+      );
+    },
+    [setTab],
+  );
 
   const openAreaData = openArea ? (byArea.get(openArea) ?? null) : null;
 
-  const tabs: { id: BrandBrainTab; label: string; badge?: string }[] = [
-    {
-      id: 'knowledge',
-      label: t('bb.tab.knowledge'),
-      // Review of #67 — the prototype's tab carries no count; the facts
-      // waiting are the "To review" bar's.
-    },
+  const tabs: readonly { readonly id: BrandBrainTab; readonly label: string }[] = [
+    { id: 'knowledge', label: t('bb.tab.knowledge') },
+    { id: 'voice', label: t('bb.tab.voice') },
     { id: 'look', label: t('bb.tab.look') },
-    { id: 'sources', label: t('bb.tab.sources') },
   ];
-
-  /*
-   * D-357 — the hero reads "answered n of m". The prototype sets its count in
-   * 52px with the words beside it; the number here is that big figure, and the
-   * sentence around it is the one D-357 fixed.
-   */
-  const voiceCard = (
-    <VoiceCard
-      locale={locale}
-      brandId={brandId}
-      voice={voice}
-      canEdit={permissions.edit}
-      profileHref={profileHref}
-      aiOff={permissions.aiOff === true}
-      pending={{
-        tone: candidates.filter((entry) => entry.area === 'TONE_OF_VOICE').length,
-        rules: candidates.filter((entry) => entry.area === 'DO_DONT').length,
-      }}
-      onOpenArea={(area) => {
-        setTab('knowledge');
-        setOpenArea(area);
-      }}
-    />
-  );
-
-  /*
-   * THE PROTOTYPE'S FIGURE (review of #67): areas complete out of the areas
-   * there are — each area complete by the product's own rule (every key
-   * question answered, nothing waiting) — with its bar.
-   */
-  const areasDone = areas.filter((area) => area.status === 'COMPLETE').length;
-  const areasPct = areas.length > 0 ? Math.round((areasDone / areas.length) * 100) : 0;
+  const onTabs = tab !== 'sources';
+  const voicePending = (area: string) =>
+    permissions.review ? 0 : (byArea.get(area)?.pendingCandidates ?? 0);
 
   return (
     <div className="bsp-bb">
-      {/*
-        D1 — FOUR TABS, in the prototype's segmented switch (`.seg`, line 761,
-        and the "Talk with the brand" segment it appends, line 4273). They stay
-        a real tablist: arrow keys move along it, in reading order.
-      */}
-      <div
-        ref={tabsRef}
-        className="bsp-seg bsp-bb-tabs"
-        role="tablist"
-        aria-label={t('bb.tabsLabel')}
-        data-testid="brand-brain-tabs"
-        onKeyDown={(event) => {
-          const keys = ['ArrowRight', 'ArrowLeft', 'Home', 'End'];
-          if (!keys.includes(event.key)) return;
-          event.preventDefault();
-          const index = tabs.findIndex((entry) => entry.id === tab);
-          const rtl = getComputedStyle(event.currentTarget).direction === 'rtl';
-          const forward = rtl ? 'ArrowLeft' : 'ArrowRight';
-          let next = index;
-          if (event.key === 'Home') next = 0;
-          else if (event.key === 'End') next = tabs.length - 1;
-          else if (event.key === forward) next = (index + 1) % tabs.length;
-          else next = (index - 1 + tabs.length) % tabs.length;
-          const target = tabs[next];
-          if (target) {
-            setTab(target.id);
-            tabsRef.current?.querySelector<HTMLElement>(`#tab-${target.id}`)?.focus();
-          }
-        }}
-      >
-        <SegmentPill selector='[aria-selected="true"]' />
-        {tabs.map((entry) => (
+      <div className="bsp-bb-headrow">
+        {/*
+          D1 — THE TABS, in the product's segmented switch. They stay a real
+          tablist: arrow keys move along it, in reading order.
+        */}
+        <div
+          ref={tabsRef}
+          className="bsp-seg bsp-bb-tabs"
+          role="tablist"
+          aria-label={t('bb.tabsLabel')}
+          data-testid="brand-brain-tabs"
+          onKeyDown={(event) => {
+            const keys = ['ArrowRight', 'ArrowLeft', 'Home', 'End'];
+            if (!keys.includes(event.key)) return;
+            event.preventDefault();
+            const index = Math.max(
+              0,
+              tabs.findIndex((entry) => entry.id === tab),
+            );
+            const rtl = getComputedStyle(event.currentTarget).direction === 'rtl';
+            const forward = rtl ? 'ArrowLeft' : 'ArrowRight';
+            let next = index;
+            if (event.key === 'Home') next = 0;
+            else if (event.key === 'End') next = tabs.length - 1;
+            else if (event.key === forward) next = (index + 1) % tabs.length;
+            else next = (index - 1 + tabs.length) % tabs.length;
+            const target = tabs[next];
+            if (target) {
+              setTab(target.id);
+              tabsRef.current?.querySelector<HTMLElement>(`#tab-${target.id}`)?.focus();
+            }
+          }}
+        >
+          <SegmentPill selector='[aria-selected="true"]' />
+          {tabs.map((entry, index) => (
+            <button
+              key={entry.id}
+              type="button"
+              role="tab"
+              id={`tab-${entry.id}`}
+              className="bsp-seg-item"
+              data-testid={`tab-${entry.id}`}
+              aria-selected={entry.id === tab}
+              aria-controls={entry.id === tab ? `panel-${entry.id}` : undefined}
+              tabIndex={entry.id === tab || (!onTabs && index === 0) ? 0 : -1}
+              onClick={() => setTab(entry.id)}
+            >
+              {entry.label}
+            </button>
+          ))}
+        </div>
+        <span className="bsp-bb-headrow-a">
           <button
-            key={entry.id}
             type="button"
-            role="tab"
-            id={`tab-${entry.id}`}
-            className="bsp-seg-item"
-            data-testid={`tab-${entry.id}`}
-            aria-selected={entry.id === tab}
-            aria-controls={`panel-${entry.id}`}
-            tabIndex={entry.id === tab ? 0 : -1}
-            onClick={() => setTab(entry.id)}
+            id="tab-sources"
+            className="bsp-btn bsp-sm bsp-sec"
+            aria-pressed={!onTabs}
+            data-testid="tab-sources"
+            onClick={() => setTab(onTabs ? 'sources' : 'knowledge')}
           >
-            {entry.label}
-            {entry.badge ? <span className="bsp-bb-tabn">{entry.badge}</span> : null}
+            {t('bb.tab.sources')} <span className="bsp-ltr bsp-bb-next-n">{sourceCount}</span>
           </button>
-        ))}
+          {chatOff ? null : (
+            <button
+              type="button"
+              className="bsp-btn bsp-sm bsp-sec"
+              data-testid="brand-brain-ask-brand"
+              onClick={() => openChat(null)}
+            >
+              {t('bb.askBrand')}
+            </button>
+          )}
+        </span>
       </div>
 
       <div
-        role="tabpanel"
+        role={onTabs ? 'tabpanel' : 'region'}
         id={`panel-${tab}`}
         aria-labelledby={`tab-${tab}`}
         data-testid={`panel-${tab}`}
@@ -578,384 +552,174 @@ export function BrandBrainView({
         className="bsp-bb-panel"
       >
         {tab === 'knowledge' ? (
-          <>
-            {openAreaData ? null : (
-              /*
-                THE HERO — `Main.dc.html` lines 765–779: a 450px orb column
-                beside the count, the lead and the two actions. D-357 keeps the
-                count as key questions answered, with no bar; D-294 adds what
-                BrandSpace understands and the four layers under it.
-              */
-              <section className="bsp-card bsp-bb-hero" data-testid="brand-brain-hero">
-                <div className="bsp-bb-orbcol">
-                  <BrandOrb
-                    nodes={orbNodes}
-                    centerAriaLabel={t('bb.orbOpenChat')}
-                    stageAriaLabel={t('bb.orbLabel')}
-                    onSelectArea={setOpenArea}
-                    onOpenChat={chatOff ? null : () => openChat(null)}
-                    onDropFile={onDropFile}
-                    canUpload={permissions.upload}
-                  />
-                  <span className="bsp-bb-hint">
-                    {t(chatOff ? 'bb.orbHintNoChat' : 'bb.orbHint')}
-                  </span>
-                </div>
-                <div className="bsp-bb-herotext" data-testid="completion-card">
-                  <div className="bsp-bb-count" data-testid="completion-areas">
-                    <span className="bsp-bb-big bsp-ltr">
-                      {areasDone}/{areas.length}
-                    </span>
-                    <span>{t('bb.areasComplete').replace('{total}', String(areas.length))}</span>
-                  </div>
-                  <div
-                    className="bsp-bb-bar"
-                    role="img"
-                    aria-label={`${areasDone}/${areas.length} ${t('bb.areasComplete').replace('{total}', String(areas.length))}`}
-                  >
-                    <span style={{ width: `${areasPct}%` }} />
-                  </div>
-                  <p className="bsp-bb-lead">
-                    {t(permissions.aiOff === true ? 'bb.leadNoAi' : 'bb.lead')}
-                  </p>
-                  <div className="bsp-bb-acts">
-                    {chatOff ? null : (
-                      <button
-                        type="button"
-                        className="bsp-btn bsp-sm bsp-pur"
-                        data-testid="brand-brain-ask-brand"
-                        onClick={() => openChat(null)}
-                      >
-                        {t('bb.askBrand')}
-                      </button>
-                    )}
-                    {permissions.upload ? (
-                      <label className="bsp-btn bsp-sm bsp-bb-pick">
-                        {t('bb.uploadFiles')}
-                        <input
-                          type="file"
-                          className="bs-control bsp-bb-file"
-                          aria-label={t('bb.uploadFiles')}
-                          data-testid="brand-brain-upload"
-                          onChange={(event) => {
-                            const file = event.target.files?.[0];
-                            if (file) onDropFile(null, file);
-                            event.target.value = '';
-                          }}
-                        />
-                      </label>
-                    ) : null}
-                    {/*
-                      THE PRODUCT'S OTHER FACTS AND WAYS ON (review of #67):
-                      key questions answered, what BrandSpace understands, the
-                      four memories, the counts, the Copilot and the profile —
-                      under "⋯" beside the prototype's two actions.
-                    */}
-                    <MoreDisclosure label={t('bb.more')} testId="brand-brain-more" align="start">
-                      <b className="bsp-bb-more-q" data-testid="completion-answered">
-                        {t('bb.answeredOf')
-                          .replace('{answered}', String(answered))
-                          .replace('{total}', String(totalQuestions))}
-                      </b>
-                      <p className="bsp-bb-und" data-testid="brand-brain-understands">
-                        {understanding}
-                      </p>
-                      <ul
-                        className="bsp-bb-layers"
-                        data-testid="brand-brain-layers"
-                        aria-label={t('bb.layersTitle')}
-                      >
-                        {layers.map((layer) => (
-                          <li
-                            key={layer.key}
-                            className="bsp-pill bsp-p-neu"
-                            data-testid={`brand-brain-layer-${layer.key}`}
-                            title={layer.description}
-                          >
-                            {layer.label} · <b className="bsp-ltr">{layer.count}</b>
-                            {layer.pending > 0
-                              ? ` · ${t('bb.layerPending').replace('{count}', String(layer.pending))}`
-                              : ''}
-                          </li>
-                        ))}
-                        <li className="bsp-pill bsp-p-neu">
-                          {t('bb.knowledgeItems')} ·{' '}
-                          <b className="bsp-ltr" data-testid="metric-items">
-                            {totalActiveItems}
-                          </b>
-                        </li>
-                        <li className="bsp-pill bsp-p-neu">
-                          {t('bb.sourceDocuments')} ·{' '}
-                          <b className="bsp-ltr" data-testid="metric-sources">
-                            {sourceCount}
-                          </b>
-                          {sourceCount > 0 ? ` · ${readySources} ${t('bb.source.READY')}` : ''}
-                        </li>
-                      </ul>
-                      {copilotHref || profileHref ? (
-                        <div className="bsp-bb-acts">
-                          {copilotHref ? (
-                            <CopilotLink
-                              href={copilotHref}
-                              className="bsp-btn bsp-sm bsp-sec"
-                              testId="brand-brain-ask"
-                            >
-                              {t('bb.askAboutBrand')}
-                            </CopilotLink>
-                          ) : null}
-                          {profileHref ? (
-                            <Link
-                              href={profileHref}
-                              className="bsp-btn bsp-sm bsp-ghost"
-                              data-testid="brand-brain-profile"
-                            >
-                              {t('bb.openProfile')}
-                            </Link>
-                          ) : null}
-                        </div>
-                      ) : null}
-                      {notes ? (
-                        <details className="bsp-bb-notes" data-testid="brand-brain-notes">
-                          <summary className="bsp-chip bsp-fdis-chip">{t('notes.title')}</summary>
-                          {notes}
-                        </details>
-                      ) : null}
-                    </MoreDisclosure>
-                  </div>
-                </div>
-              </section>
-            )}
-
-            {/*
-              Q19 — WHAT'S MISSING (`Main.dc.html` line 781): the first
-              unanswered key questions as chips, each opening its area with the
-              question chosen; what needs attention rides at the end, where the
-              prototype puts its expired-facts pill.
-            */}
-            {openAreaData || (missing.length === 0 && attentionPills.length === 0) ? null : (
-              <section className="bsp-card bsp-bb-miss" data-testid="brand-brain-missing">
-                <span className="bsp-bb-miss-t">
-                  <b>
-                    {missing.length > 0 ? t('bb.missingTitle') : t('bb.attentionTitle')}{' '}
-                    {missing.length > 0 ? (
-                      <span className="bsp-ltr bsp-bb-miss-n">{missingCount}</span>
-                    ) : null}
-                  </b>
-                  {missing.length > 0 ? <span>{t('bb.missingSub')}</span> : null}
-                </span>
-                <span className="bsp-bb-miss-q">
-                  {missing.map((entry) => (
-                    <button
-                      key={`${entry.area}:${entry.itemKey}`}
-                      type="button"
-                      className="bsp-chip"
-                      title={entry.prompt}
-                      data-testid={`brand-brain-missing-${entry.itemKey}`}
-                      onClick={() => askMissing(entry)}
-                    >
-                      {/*
-                        The prototype's short chip — area · label + — on one
-                        row: the owner-approved question is the label, clipped
-                        to the chip, and read in full on hover (round 2).
-                      */}
-                      <span className="bsp-bb-miss-a">{entry.areaLabel} ·</span>{' '}
-                      <span className="bsp-bb-miss-p">{entry.chip ?? entry.prompt}</span>{' '}
-                      <span className="bsp-bb-miss-plus" aria-hidden="true">
-                        +
-                      </span>
-                    </button>
-                  ))}
-                </span>
-                {attentionPills.map((pill) => (
-                  <span
-                    key={pill.code}
-                    className={`bsp-pill ${pill.code === 'stale_items' ? 'bsp-p-warn' : 'bsp-p-bad'}`}
-                    title={pill.areas.join(' · ')}
-                    data-testid={`brand-brain-attention-${pill.code}`}
-                  >
-                    {pill.code === 'expired_items' && expiredFacts > 0 ? (
-                      /* The prototype's "1 expired fact" (`expN`). */
-                      expiredFacts === 1 ? (
-                        t('bb.expiredOne')
-                      ) : (
-                        t('bb.expiredMany').replace('{count}', String(expiredFacts))
-                      )
-                    ) : (
-                      <>
-                        {pill.label} · <span className="bsp-ltr">{pill.areas.length}</span>
-                      </>
-                    )}
-                  </span>
-                ))}
-              </section>
-            )}
-
-            {/*
-              D4 — TO REVIEW (`Main.dc.html` lines 783–786): the count, "Accept
-              the confident ones" and "Review one by one".
-            */}
-            {pendingTotal > 0 ? (
-              <section className="bsp-bb-rvbar" data-testid="review-banner">
-                <span className="bsp-pill bsp-p-ai">{t('bb.toReview')}</span>
-                <span className="bsp-bb-rvbar-t" data-testid="review-inbox-count">
-                  {t('bb.factsWaiting').replace('{count}', String(pendingTotal))}
-                </span>
-                {permissions.review ? (
-                  <>
-                    <button
-                      type="button"
-                      className="bsp-btn bsp-sm bsp-sec"
-                      aria-expanded={bulkOpen && approveAll}
-                      data-testid="approve-all-open"
-                      onClick={() => {
-                        setApproveAll(true);
-                        setBulkOpen((open) => !(open && approveAll));
-                      }}
-                    >
-                      {t('bb.approveAll')}
-                    </button>
-                    <button
-                      type="button"
-                      className="bsp-btn bsp-sm bsp-sec"
-                      aria-expanded={bulkOpen && !approveAll}
-                      data-testid="accept-confident-open"
-                      onClick={() => {
-                        setApproveAll(false);
-                        setBulkOpen((open) => !(open && !approveAll));
-                      }}
-                    >
-                      {confident.length > 0
-                        ? t('bb.acceptConfident').replace('{count}', String(confident.length))
-                        : t('bb.acceptHigh')}
-                    </button>
-                    <button
-                      type="button"
-                      className="bsp-btn bsp-sm bsp-pur"
-                      data-testid="review-one-by-one"
-                      onClick={() => openReview(null)}
-                    >
-                      {t('bb.oneByOne')}
-                    </button>
-                  </>
-                ) : (
-                  <span className="bsp-bb-rvbar-n">{t('bb.inboxForReviewers')}</span>
-                )}
-              </section>
-            ) : null}
-
-            {duplicateCount > 0 && permissions.review ? (
-              <DuplicatesCard locale={locale} brandId={brandId} count={duplicateCount} />
-            ) : null}
-
-            {bulkOpen && permissions.review ? (
-              <ConfidentCard
+          openAreaData ? (
+            <AreaDrawer
+              key={`${openAreaData.area}:${editFact ?? ''}`}
+              locale={locale}
+              brandId={brandId}
+              area={openAreaData}
+              candidates={candidates.filter((entry) => entry.area === openAreaData.area)}
+              focus={focus}
+              permissions={permissions}
+              sourceRules={sourceRules}
+              onClose={() => {
+                setOpenArea(null);
+                setFocus(null);
+                setEditFact(null);
+              }}
+              onAskAbout={(area: string) => openChat(area)}
+              prefill={
+                drawerStart && drawerStart.area === openAreaData.area ? drawerStart.prefill : null
+              }
+              startEditing={
+                editFact ??
+                (drawerStart && drawerStart.area === openAreaData.area
+                  ? drawerStart.editFactId
+                  : null)
+              }
+              onReview={(area) =>
+                openReview(candidates.find((entry) => entry.area === area)?.id ?? null)
+              }
+            />
+          ) : (
+            <>
+              <KnowledgeTop
+                // A fact added or sent closes the menu it was written in.
+                key={`${totalActiveItems}:${pendingTotal}`}
                 locale={locale}
                 brandId={brandId}
-                confident={
-                  approveAll
-                    ? candidates
-                        .filter((entry) => entry.acceptAllowed)
-                        .map((entry) => ({
-                          id: entry.id,
-                          title: entry.title,
-                          areaLabel: entry.areaLabel,
-                          confidencePercent: entry.confidencePercent,
-                        }))
-                    : confident
-                }
-                all={approveAll}
-                onCancel={() => setBulkOpen(false)}
-                onOneByOne={() => openReview(null)}
-              />
-            ) : null}
-
-            {rvOpen ? (
-              <ReviewInbox
-                ref={inboxRef}
-                locale={locale}
-                candidates={candidates}
-                focusArea={inboxArea}
-                focusCandidateId={focusCandidateId}
-                canReview={permissions.review}
-                canEdit={permissions.edit}
-                onEditFact={(area) => setOpenArea(area)}
-                onClose={() => setRvOpen(false)}
-              />
-            ) : null}
-
-            {openAreaData ? (
-              <AreaDrawer
-                locale={locale}
-                brandId={brandId}
-                area={openAreaData}
-                candidates={candidates.filter((entry) => entry.area === openAreaData.area)}
-                focus={focus}
+                brandName={brandName}
+                facts={totalActiveItems}
+                areas={areas}
                 permissions={permissions}
                 sourceRules={sourceRules}
-                onClose={() => {
-                  setOpenArea(null);
-                  setFocus(null);
-                }}
-                onAskAbout={(area: string) => openChat(area)}
-                prefill={
-                  drawerStart && drawerStart.area === openAreaData.area ? drawerStart.prefill : null
-                }
-                startEditing={
-                  drawerStart && drawerStart.area === openAreaData.area
-                    ? drawerStart.editFactId
-                    : null
-                }
-                onReview={openReview}
-              />
-            ) : (
-              /* The ten areas — `.xgrid` of `.xcard`s, four across (lines 805–815). */
-              <section className="bsp-xgrid bsp-bb-grid" data-testid="area-grid">
-                {[...areas]
-                  .sort((a, b) => gridOrder(a.area) - gridOrder(b.area))
-                  .map((area) => (
-                    <button
-                      key={area.area}
-                      type="button"
-                      className="bsp-xcard bsp-bb-card"
-                      data-testid={`area-card-${area.area}`}
-                      onClick={() => setOpenArea(area.area)}
+                onAsk={chatOff ? null : () => openChat(null)}
+                onDropFile={onDropFile}
+                onWebsite={onWebsite}
+                more={
+                  <MoreDisclosure label={t('bb.more')} testId="brand-brain-more" align="start">
+                    <b className="bsp-bb-more-q" data-testid="completion-answered">
+                      {t('bb.answeredOf')
+                        .replace('{answered}', String(answered))
+                        .replace('{total}', String(totalQuestions))}
+                    </b>
+                    <p className="bsp-bb-und" data-testid="brand-brain-understands">
+                      {understanding}
+                    </p>
+                    <ul
+                      className="bsp-bb-layers"
+                      data-testid="brand-brain-layers"
+                      aria-label={t('bb.layersTitle')}
                     >
-                      <span className="bsp-xicon" aria-hidden="true">
-                        {AREA_GLYPHS[area.area] ?? '◇'}
-                      </span>
-                      <span className="bsp-xtitle">{area.label}</span>
-                      <span className="bsp-xdesc">{area.description}</span>
-                      <span className="bsp-xfoot">
-                        <span
-                          className={`bsp-xstatus ${AREA_X[area.status]}`}
-                          data-testid={`area-status-${area.area}`}
+                      {layers.map((layer) => (
+                        <li
+                          key={layer.key}
+                          className="bsp-pill bsp-p-neu"
+                          data-testid={`brand-brain-layer-${layer.key}`}
+                          title={layer.description}
                         >
-                          {area.statusLabel}
-                        </span>
-                        <span className="bsp-xcount" data-testid={`area-answered-${area.area}`}>
-                          {/* The prototype's line: "1 of 3 key questions · 2 to review". */}
-                          {area.total > 0
-                            ? t('bb.cardQuestions')
-                                .replace('{answered}', String(area.answered))
-                                .replace('{total}', String(area.total))
-                            : `${area.activeItems} ${t('bb.itemsCount')}`}
-                          {area.pendingCandidates > 0
-                            ? ` · ${t('bb.cardToReview').replace('{count}', String(area.pendingCandidates))}`
+                          {layer.label} · <b className="bsp-ltr">{layer.count}</b>
+                          {layer.pending > 0
+                            ? ` · ${t('bb.layerPending').replace('{count}', String(layer.pending))}`
                             : ''}
-                        </span>
-                      </span>
-                    </button>
-                  ))}
-              </section>
+                        </li>
+                      ))}
+                      <li className="bsp-pill bsp-p-neu">
+                        {t('bb.knowledgeItems')} ·{' '}
+                        <b className="bsp-ltr" data-testid="metric-items">
+                          {totalActiveItems}
+                        </b>
+                      </li>
+                      <li className="bsp-pill bsp-p-neu">
+                        {t('bb.sourceDocuments')} ·{' '}
+                        <b className="bsp-ltr" data-testid="metric-sources">
+                          {sourceCount}
+                        </b>
+                        {sourceCount > 0 ? ` · ${readySources} ${t('bb.source.READY')}` : ''}
+                      </li>
+                    </ul>
+                    {copilotHref || profileHref ? (
+                      <div className="bsp-bb-acts">
+                        {copilotHref ? (
+                          <CopilotLink
+                            href={copilotHref}
+                            className="bsp-btn bsp-sm bsp-sec"
+                            testId="brand-brain-ask"
+                          >
+                            {t('bb.askAboutBrand')}
+                          </CopilotLink>
+                        ) : null}
+                        {profileHref ? (
+                          <Link
+                            href={profileHref}
+                            className="bsp-btn bsp-sm bsp-ghost"
+                            data-testid="brand-brain-profile"
+                          >
+                            {t('bb.openProfile')}
+                          </Link>
+                        ) : null}
+                      </div>
+                    ) : null}
+                    {notes ? (
+                      <details className="bsp-bb-notes" data-testid="brand-brain-notes">
+                        <summary className="bsp-chip bsp-fdis-chip">{t('notes.title')}</summary>
+                        {notes}
+                      </details>
+                    ) : null}
+                  </MoreDisclosure>
+                }
+              />
+              <NextUp
+                ref={queueRef}
+                locale={locale}
+                brandId={brandId}
+                today={today}
+                permissions={permissions}
+                candidates={candidates}
+                pendingTotal={pendingTotal}
+                expired={expired}
+                missing={missing}
+                confident={confident}
+                filter={filter}
+                onFilter={setFilter}
+                focusId={candidateFirst}
+                onEditFact={showArea}
+              />
+              {duplicateCount > 0 && permissions.review ? (
+                <DuplicatesCard locale={locale} brandId={brandId} count={duplicateCount} />
+              ) : null}
+              <FactGroups
+                locale={locale}
+                brandId={brandId}
+                areas={areas}
+                missing={missing}
+                permissions={permissions}
+                onOpenArea={showArea}
+                onDropFile={onDropFile}
+              />
+            </>
+          )
+        ) : null}
+
+        {tab === 'voice' ? (
+          <VoiceTab
+            locale={locale}
+            brandId={brandId}
+            voice={voice}
+            suggestions={candidates.filter(
+              (entry) => entry.area === 'TONE_OF_VOICE' || entry.area === 'DO_DONT',
             )}
-          </>
+            pending={{ tone: voicePending('TONE_OF_VOICE'), rules: voicePending('DO_DONT') }}
+            canEdit={permissions.edit}
+            canReview={permissions.review}
+            profileHref={profileHref}
+            onOpenArea={showArea}
+            onReview={openReview}
+            aiOff={permissions.aiOff === true}
+          />
         ) : null}
 
         {tab === 'look' ? (
-          /*
-            LOOK & VOICE — `Main.dc.html` lines 868–876: a three-column grid of
-            cards; the voice and fonts cards run the full width.
-          */
           <section className="bsp-bb-look" data-testid="brand-brain-look">
             {look ? (
               <LookCard
@@ -965,11 +729,9 @@ export function BrandBrainView({
                 canManage={look.canManage}
                 canUpload={look.canUpload}
                 uploadRefusal={look.uploadRefusal ?? null}
-              >
-                {voiceCard}
-              </LookCard>
+              />
             ) : (
-              voiceCard
+              <p className="bsp-card bsp-bb-kitno">{t('bb.kitNoAccess')}</p>
             )}
           </section>
         ) : null}
@@ -1051,6 +813,7 @@ export function BrandBrainView({
             */}
             {permissions.upload ? (
               <form
+                ref={websiteRef}
                 action={readWebsiteAction}
                 className="bsp-card bsp-bb-upcard"
                 data-testid="website-form"
@@ -1100,87 +863,6 @@ export function BrandBrainView({
         ) : null}
       </div>
     </div>
-  );
-}
-
-/** The prototype's status chip per area state (`['xstatus neu', 'xstatus warn', 'xstatus']`). */
-const AREA_X: Readonly<Record<AreaCardData['status'], string>> = {
-  EMPTY: 'bsp-neu',
-  IN_PROGRESS: 'bsp-warn',
-  NEEDS_ATTENTION: 'bsp-warn',
-  COMPLETE: '',
-};
-
-/**
- * "Accept the confident ones" — the prototype's card under the banner
- * (`Main.dc.html` line 787): the list it will accept, Accept them, Cancel. It
- * posts only the ids the person saw; the server re-checks every one.
- */
-function ConfidentCard({
-  locale,
-  brandId,
-  confident,
-  all = false,
-  onCancel,
-  onOneByOne,
-}: {
-  locale: string;
-  brandId: string;
-  confident: readonly ConfidentPreviewEntry[];
-  /** PR B — "Approve all": every fact listed, whatever its confidence. */
-  all?: boolean;
-  onCancel: () => void;
-  onOneByOne: () => void;
-}) {
-  const t = useT();
-  return (
-    <section className="bsp-card bsp-bb-bulk" data-testid="accept-confident-dialog">
-      {confident.length > 0 ? (
-        <form action={acceptConfidentCandidatesAction} className="bsp-bb-bulk-f">
-          <input type="hidden" name="locale" value={locale} />
-          <input type="hidden" name="brandId" value={brandId} />
-          {all ? <input type="hidden" name="all" value="1" /> : null}
-          <b>
-            {t(all ? 'bb.approveAllTitle' : 'bb.bulkTitle').replace(
-              '{count}',
-              String(confident.length),
-            )}
-          </b>
-          <ul data-testid="accept-confident-list">
-            {confident.map((entry) => (
-              <li key={entry.id} data-testid={`accept-confident-${entry.id}`}>
-                <input type="hidden" name="candidateId" value={entry.id} />
-                <span className="bsp-pill bsp-p-ok bsp-ltr">{entry.confidencePercent}%</span>
-                <span dir="auto" className="bsp-bb-bulk-x">
-                  {entry.title}
-                </span>
-                <span className="bsp-bb-bulk-a">{entry.areaLabel}</span>
-              </li>
-            ))}
-          </ul>
-          <span className="bsp-bb-bulk-acts">
-            <SubmitButton className="bsp-btn bsp-sm bsp-pur" data-testid="accept-confident-confirm">
-              {t('bb.bulkOk')}
-            </SubmitButton>
-            <button
-              type="button"
-              className="bsp-btn bsp-sm bsp-ghost"
-              data-testid="accept-confident-cancel"
-              onClick={onCancel}
-            >
-              {t('common.cancel')}
-            </button>
-          </span>
-        </form>
-      ) : (
-        <>
-          <span className="bsp-bb-bulk-none">{t('bb.bulkNone')}</span>
-          <button type="button" className="bsp-btn bsp-sm bsp-sec" onClick={onOneByOne}>
-            {t('bb.oneByOne')}
-          </button>
-        </>
-      )}
-    </section>
   );
 }
 
@@ -1258,29 +940,4 @@ function UploadSubmit({ label, pendingLabel }: { label: string; pendingLabel: st
       {pending ? pendingLabel : label}
     </button>
   );
-}
-
-export type { MessageKey };
-export type { OrbNode };
-
-/**
- * THE AREA CARDS IN THE PROTOTYPE'S ORDER (`Main.dc.html` lines 805–815;
- * review of #67, round 2). Only the grid is ordered so; "What's missing" and
- * the orb keep the areas' own order.
- */
-const GRID_ORDER: readonly string[] = [
-  'IDENTITY',
-  'AUDIENCE',
-  'OFFERS',
-  'TONE_OF_VOICE',
-  'DO_DONT',
-  'PROOF_POINTS',
-  'GLOSSARY',
-  'COMPETITORS',
-  'STRATEGY',
-  'LEARNINGS',
-];
-function gridOrder(area: string): number {
-  const index = GRID_ORDER.indexOf(area);
-  return index < 0 ? GRID_ORDER.length : index;
 }

@@ -99,11 +99,17 @@ function backTo(formData: FormData): { readonly path: string; readonly step?: st
  * lands the person back where they were. A closed set; anything else is the
  * default tab.
  */
-const TABS = new Set(['knowledge', 'look', 'sources', 'chat']);
+const TABS = new Set(['knowledge', 'voice', 'look', 'sources']);
+/** D-633 — which part of "Next up" the person was working through. */
+const QUEUES = new Set(['review', 'missing']);
 
 function tabParam(formData: FormData): Record<string, string> {
   const tab = String(formData.get('tab') ?? '');
-  return TABS.has(tab) && tab !== 'knowledge' ? { tab } : {};
+  const queue = String(formData.get('queue') ?? '');
+  return {
+    ...(TABS.has(tab) && tab !== 'knowledge' ? { tab } : {}),
+    ...(QUEUES.has(queue) ? { queue } : {}),
+  };
 }
 
 function pageUrl(
@@ -155,19 +161,18 @@ function localized(formData: FormData, prefix: string): LocalizedText {
 }
 
 /**
- * The fact's title. The Voice card's one-line rules (decision 2.b) send no
- * title and ask for one made from the rule itself (`titleFromBody`), cut to
- * the title's length; everywhere else a title is typed.
+ * The fact's title. A one-line form sends no title and asks for one made from
+ * the words themselves (`titleFromBody`), cut to the title's length: the Voice
+ * tab's rules (decision 2.b) and every line written in place (D-633). A title a
+ * person gave is kept; only a language without one takes it from its words.
  */
 function titleOf(formData: FormData): LocalizedText {
   const typed = localized(formData, 'title');
-  if (typed.en || typed.ar || formData.get('titleFromBody') !== '1') return typed;
+  if (formData.get('titleFromBody') !== '1') return typed;
   const body = localized(formData, 'body');
-  const cut = (text: string | undefined) => text?.slice(0, 120);
-  return {
-    ...(body.en ? { en: cut(body.en) } : {}),
-    ...(body.ar ? { ar: cut(body.ar) } : {}),
-  };
+  const en = typed.en ?? body.en?.slice(0, 120);
+  const ar = typed.ar ?? body.ar?.slice(0, 120);
+  return { ...(en ? { en } : {}), ...(ar ? { ar } : {}) };
 }
 
 /**
@@ -176,12 +181,21 @@ function titleOf(formData: FormData): LocalizedText {
  * `dont.` — and the key is that prefix plus a short random suffix, so two
  * rules never collide and the prefix is what files the rule. Any other prefix
  * is refused by the key schema's own shape.
+ *
+ * D-633 — a fact written in one line asks for no key (`itemKeyAuto`): it gets
+ * its area's own stem and the same short random suffix.
  */
 const RULE_PREFIXES = new Set(['tone.', 'do.', 'dont.']);
 
 function itemKeyFrom(formData: FormData): string {
   const typed = String(formData.get('itemKey') ?? '').trim();
   if (typed.length > 0) return typed;
+  if (formData.get('itemKeyAuto') === '1') {
+    const stem = String(formData.get('area') ?? '')
+      .toLowerCase()
+      .replace(/_/g, '-');
+    return `${stem}.${randomUUID().slice(0, 8)}`;
+  }
   const prefix = String(formData.get('itemKeyPrefix') ?? '');
   return RULE_PREFIXES.has(prefix) ? `${prefix}${randomUUID().slice(0, 8)}` : '';
 }
@@ -409,11 +423,12 @@ export async function reviewCandidateAction(formData: FormData): Promise<void> {
       {
         ok: parsed.decision === 'reject' ? 'CANDIDATE_REJECTED' : 'CANDIDATE_ACCEPTED',
         area,
+        ...tabParam(formData),
       },
       back,
     );
   } catch (error: unknown) {
-    destination = failure(locale, error, 'review-candidate', { area }, back);
+    destination = failure(locale, error, 'review-candidate', { area, ...tabParam(formData) }, back);
   }
   revalidatePath(`/${locale}/brand-brain`);
   revalidatePath(`/${locale}/onboarding`);

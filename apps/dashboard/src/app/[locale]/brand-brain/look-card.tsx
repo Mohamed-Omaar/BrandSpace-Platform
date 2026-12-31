@@ -141,7 +141,6 @@ export function LookCard({
   canManage,
   canUpload,
   uploadRefusal = null,
-  children,
 }: {
   locale: string;
   brandId: string;
@@ -150,14 +149,12 @@ export function LookCard({
   canUpload: boolean;
   /** Batch 7 (A3): why the last upload here was refused (`upload-logo`, `add-font`, `replace-font`). */
   uploadRefusal?: { readonly for: string; readonly message: string } | null;
-  /** The Voice card, which the prototype sets between the colours and the fonts. */
-  children?: React.ReactNode;
 }) {
   const t = useT();
   /*
-   * THE PROTOTYPE'S LOOK & VOICE GRID (`Main.dc.html` lines 869–876): Logo and
-   * Colours across the top (its third card, templates, is left out — the
-   * product has no design templates), then Voice, then the fonts, full width.
+   * THE BRAND KIT TAB, until its own PR (D-633): Logo and Colours across the
+   * top, then the fonts, full width. Voice has its own tab now. The prototype's
+   * third card, templates, is left out — the product has no design templates.
    */
   return (
     <div
@@ -184,7 +181,6 @@ export function LookCard({
         canManage={canManage}
         logoUrl={look.logo?.url ?? null}
       />
-      {children}
       <Fonts
         locale={locale}
         brandId={brandId}

@@ -310,12 +310,9 @@ const rowFor = (page: Page, fileName: string) =>
   page.locator('li[data-status]').filter({ hasText: fileName });
 
 /** Reload until the source reaches `status` — the worker runs in its own process. */
-/** "Review one by one" — a client toggle, pressed until the review card is there. */
+/** The queue shows the facts to review first (D-633): nothing to open. */
 async function openReview(page: Page): Promise<void> {
-  await expect(async () => {
-    await page.getByTestId('review-one-by-one').click();
-    await expect(page.getByTestId('intel-card')).toBeVisible({ timeout: 1_000 });
-  }).toPass({ timeout: 20_000 });
+  await expect(page.getByTestId('intel-card')).toBeVisible();
 }
 
 async function waitForStatus(
@@ -429,10 +426,9 @@ test.describe('Item 5 · uploads — every format through the worker', () => {
       await expect(row.locator('[data-testid^="source-pending-"]').first()).toBeVisible();
       await noSeriousViolations(page, '[data-testid="sources-card"]');
 
-      // The proposals wait in the ONE review inbox, behind the To review banner.
+      // The proposals wait in the one queue.
       await page.goto(`${DASHBOARD_BASE_URL}/${locale}/brand-brain`);
-      await expect(page.getByTestId('review-inbox-count')).toBeVisible();
-      await expect(page.getByTestId('review-inbox-count')).not.toHaveText('0');
+      await expect(page.getByTestId('queue-review')).toHaveText(/[1-9]\d*$/);
       await openReview(page);
     });
   }
@@ -852,7 +848,7 @@ test.describe('D11 · Performance — Save as learning', () => {
 
     // It lands in the ONE review inbox.
     await page.goto(`${DASHBOARD_BASE_URL}/en/brand-brain`);
-    await expect(page.getByTestId('review-inbox-count')).not.toHaveText('0');
+    await expect(page.getByTestId('queue-review')).toHaveText(/[1-9]\d*$/);
 
     // A member without brand_brain.edit gets no button.
     await page.context().clearCookies();
@@ -896,10 +892,10 @@ test.describe('D12 · Home — facts waiting for review and what is missing', ()
       await expect(page.getByTestId('new-item-body-en')).toHaveAttribute('placeholder', /.+/);
       expect(question.length).toBeGreaterThan(0);
 
-      // The review row opens Brand Brain, where the banner opens the review.
+      // The review row opens Brand Brain, where the queue starts with it.
       await page.goto(`${DASHBOARD_BASE_URL}/${locale}/overview`);
       await page.getByTestId('attention-action-brand-brain-review-waiting').click();
-      await expect(page.getByTestId('review-banner')).toBeVisible();
+      await expect(page.getByTestId('next-up')).toBeVisible();
       await openReview(page);
 
       // A copywriter (edit, no review) sees the missing row and no review row.

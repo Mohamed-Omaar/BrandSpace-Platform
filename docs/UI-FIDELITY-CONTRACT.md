@@ -148,6 +148,9 @@ never has to resolve the live page again or guess which reference is current. Ve
 
 ## 4. Authorised deviations for `/[locale]/brand-brain`
 
+**Replaced by §6.3.93 (D-633).** The page is the owner's design of 2026-12-29 now; what follows is
+kept so earlier decisions stay readable.
+
 Recorded under rule 9. Nothing else deviates.
 
 | Deviation                                                              | Authority       | Reason                                                                                                                                                                                                                                                                                                                                                             |
@@ -2880,10 +2883,38 @@ The reference for three designs, approved by the owner: `brandspace-reference.zi
 
 - **My Space** (`/[locale]/my-space`): `source/my-space/` and `screens/01-*` in the zip. Extends §6.3.91.
 - **Brand Brain** (`/[locale]/brand-brain`): `source/brand-brain/` and `screens/02-*` to `04-*`.
-  Replaces the prototype's composition once its PR merges; until then §4 stands.
+  Built in §6.3.93, which replaces the prototype's composition and §4.
 - **Generate** (`/[locale]/creative`): `source/generate-and-brand-kit/` and `screens/04-*` to `09-*`.
   Replaces the prototype's composition once its PR merges; until then today's screen stands.
 
 **An owner-authorised exception to D-468** for these routes only. Layout and behaviour come from the
 demo; tokens, colours, shadows and formal Arabic stay the product's, and the demo's glass look is not
 taken. What has no real data behind it is left out.
+
+### 6.3.93 Brand Brain: Knowledge and Voice (owner, 2026-12-31, D-633)
+
+An **owner-authorised exception to D-468**, from `source/brand-brain/` and `screens/02-*` to `04-*` of the
+reference in §6.3.92. Layout and behaviour are the demo's; every colour, size, radius and shadow is a
+token the product already had.
+
+- **Tabs row:** the segmented switch (Knowledge, Voice, Brand kit) at the start; "Sources" with its count
+  and "Ask the brand" at the end. Sources is a pressed button over its own region, not a fourth tab.
+- **Top card:** the prototype's small orb, the sentence with the number of facts, a ten-part bar
+  (complete, started, empty), "Add knowledge" and the "⋯" with what the old hero held.
+- **Next up:** one card with a lavender wash. A small purple question, the fact in large type, where it
+  came from and where it goes, then the actions. An approved fact it disagrees with stands in a warning box.
+- **What it knows:** a search box, then three groups of one card each (eight areas; tone and the
+  rules are the Voice tab's). An area is a name column with its
+  state in words and a dot, and its facts beside it. Edit and Archive appear on hover and on keyboard
+  focus; on a phone or a touch screen they are always there.
+- **Voice:** the words that describe us as chips; three equal columns (how we talk, we do, we don't);
+  suggestions from files on a dashed line where they would go.
+- **Phone:** one column. The menu stays inside the screen.
+- **Different from the demo:** no before-and-after example; no percentages; "Approve all", the
+  duplicates card and the evidence behind a suggestion are kept from the page before it; a rule with no
+  side has two answers instead of one.
+- The area view ("Details and history"), Sources and Brand kit keep the prototype's look they had.
+
+Tests: `tests/e2e/brand-brain-knowledge-voice.spec.ts` (both languages, desktop and phone, axe,
+permissions, addresses), `tests/e2e/brand-brain-visual.spec.ts` (geometry),
+`tests/isolation/brand-brain-in-place.test.ts`.

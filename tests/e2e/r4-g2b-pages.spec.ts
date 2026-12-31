@@ -105,7 +105,7 @@ test.describe('Round 4 · Gate 2b — the NOT PORTED pages', () => {
     await expect(page.getByText('Early signals')).toHaveCount(0);
   });
 
-  test('Look & voice: the logo card, the swatches and the font chips with their sample', async ({
+  test('Brand kit: the logo card, the swatches and the font chips with their sample', async ({
     page,
   }) => {
     await page.goto(`${DASHBOARD_BASE_URL}/en/brand-brain?tab=look`);

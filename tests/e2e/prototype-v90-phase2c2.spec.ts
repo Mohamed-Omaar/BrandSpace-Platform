@@ -135,9 +135,9 @@ async function noSeriousViolations(page: Page): Promise<void> {
   expect(blocking.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
 }
 
-test.describe('Item 3 · Look & voice — navigation, both languages, keyboard', () => {
+test.describe('Item 3 · Brand kit — navigation, both languages, keyboard', () => {
   for (const locale of ['en', 'ar'] as const) {
-    test(`the Look card is on the Look & voice tab, accessible — ${locale}`, async ({
+    test(`the Look card is on the Brand kit tab, accessible — ${locale}`, async ({
       page,
       isMobile,
     }) => {
@@ -145,9 +145,11 @@ test.describe('Item 3 · Look & voice — navigation, both languages, keyboard',
       const { slug, brandId } = await ownWorkspace(`look-${locale}`);
       await enter(page, slug, locale);
       await page.goto(`${DASHBOARD_BASE_URL}/${locale}/brand-brain?brand=${brandId}`);
-      // By keyboard: focus the selected tab and move with the arrow key to Look & voice.
+      // By keyboard: focus the selected tab and move with the arrow key to Brand kit.
       await page.getByTestId('tab-knowledge').focus();
-      await page.keyboard.press(locale === 'ar' ? 'ArrowLeft' : 'ArrowRight');
+      const next = locale === 'ar' ? 'ArrowLeft' : 'ArrowRight';
+      await page.keyboard.press(next);
+      await page.keyboard.press(next);
       await expect(page.getByTestId('tab-look')).toBeFocused();
       await page.keyboard.press('Enter');
       await expect(page.getByTestId('look-card')).toBeVisible();
@@ -515,7 +517,7 @@ test.describe('Item 3 · where the fonts apply', () => {
     }
   });
 
-  test('Settings → Brand names the four slots and links to Look & voice', async ({
+  test('Settings → Brand names the four slots and links to Brand kit', async ({
     page,
     isMobile,
   }) => {
