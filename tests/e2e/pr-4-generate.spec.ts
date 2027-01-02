@@ -121,6 +121,26 @@ for (const locale of ['en', 'ar'] as const) {
   });
 }
 
+test('the price is asked for once, then again only when something changes', async ({ page }) => {
+  await open(page);
+  let asked = 0;
+  page.on('request', (request) => {
+    if (request.url().endsWith('/api/creative/quote')) asked += 1;
+  });
+  await page.goto(studio('en'));
+  await expect(page.getByTestId('creative-estimate')).toBeVisible();
+  // The network goes quiet: a price asked for at every render never lets it.
+  await page.waitForLoadState('networkidle', { timeout: 15_000 });
+  const opened = asked;
+  // One question; a window that takes the focus meanwhile may ask once more.
+  expect(opened).toBeGreaterThan(0);
+  expect(opened).toBeLessThanOrEqual(2);
+  await page.getByTestId('creative-count').getByRole('button').nth(1).click();
+  await expect.poll(() => asked).toBeGreaterThan(opened);
+  await page.waitForLoadState('networkidle', { timeout: 15_000 });
+  expect(asked).toBeLessThanOrEqual(opened + 2);
+});
+
 test('two images: made, shown in a grid, opened, checked and saved in Media', async ({ page }) => {
   const brandId = await open(page);
   await page.goto(studio('en'));
