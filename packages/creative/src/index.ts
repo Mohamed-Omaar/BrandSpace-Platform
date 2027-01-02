@@ -56,8 +56,9 @@ export {
   finishCreativeRefund,
   findStaleCreativeJobs,
   runCreativeGenerationJob,
-  viewOf,
 } from './generation-jobs';
+export { recentCreativeJobs, viewOf } from './job-view';
+export type { CreativeJobStatus, CreativeJobView } from './job-view';
 export type {
   CreativeChoiceInput,
   CreativeImageCheck,
@@ -65,8 +66,6 @@ export type {
   CreativeJobFinish,
   CreativeJobOutcome,
   CreativeJobRunHost,
-  CreativeJobStatus,
-  CreativeJobView,
   EnqueueCreativeJobInput,
   OfferedChoices,
   StaleCreativeJob,

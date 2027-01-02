@@ -263,6 +263,7 @@ export function BrandBrainView({
     readonly uploadRefusal?: { readonly for: string; readonly message: string } | null;
     readonly canManage: boolean;
     readonly canUpload: boolean;
+    readonly canGenerate: boolean;
   } | null;
   initialTab: BrandBrainTab;
   /** `?candidate=` — the queue starts at this candidate. */
@@ -728,6 +729,7 @@ export function BrandBrainView({
                 look={look.data}
                 canManage={look.canManage}
                 canUpload={look.canUpload}
+                canGenerate={look.canGenerate}
                 uploadRefusal={look.uploadRefusal ?? null}
               />
             ) : (

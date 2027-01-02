@@ -8,6 +8,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./catalogue": "./src/catalogue.ts",
+    "./job-view": "./src/job-view.ts",
     "./brand-colour-balance": "./src/brand-colour-balance.ts"
   },
   "scripts": {

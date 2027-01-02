@@ -5,34 +5,49 @@ import Link from 'next/link';
 import { formatCredits as formatCreditDisplay } from '../../../server/composer-editor';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { AssetMedia, Dialog, SegmentPill, WorkingStatus } from '@brandspace/ui';
-import { useCreativeJob } from '../../../components/creative-job';
-import { formatColourBalance, type ColourBalance } from '@brandspace/shared';
+import { AssetMedia, SegmentPill, WorkingStatus } from '@brandspace/ui';
+import {
+  finished,
+  useCreativeJobs,
+  type CreativeJobState,
+  type FollowedJob,
+} from '../../../components/creative-job';
+import { ColourDots, LayoutSample, StyleSample } from '../../../components/image-samples';
+import {
+  IMAGE_BADGE_MAX,
+  IMAGE_COUNTS,
+  IMAGE_MODES,
+  IMAGE_PRODUCT_MAX,
+  colourBalanceApplies,
+  type ColourBalance,
+  type ImageCount,
+  type ImageLayout,
+  type ImageMode,
+  type PhotoStyleChoice,
+} from '@brandspace/shared';
+import type { MessageKey } from '../../../i18n/messages';
+import { useT } from '../../../i18n/words-context';
 import {
   ColourBalanceRow,
   initialColourBalance,
-  type ColourBalanceLabels,
   type ColourBalanceSetup,
 } from './colour-balance-row';
+import { OpenImage } from './open-image';
 
 /**
- * THE AI CREATIVE STUDIO, AS A CUSTOMER USES IT (AC-28).
+ * GENERATE (AC-28; PR 4, D-635) — the approved demo's left panel and results
+ * grid, in the product's own colours and formal Arabic.
  *
- * WHY THIS IS A CLIENT ISLAND. Generation is a round trip that takes seconds
- * and can fail, so the screen has to say "working", then show a result or an
- * honest refusal, without losing the brief the author typed. That is exactly
- * what the Content Studio composer does and for exactly the same reason.
+ * WHY THIS IS A CLIENT ISLAND. Generation takes seconds and can fail, so the
+ * screen has to say "working", then show a result or an honest refusal, without
+ * losing what the person typed.
  *
- * THE COST IS SHOWN BEFORE ANYTHING IS SPENT (AC-28.5). The quote is a read
- * that reserves nothing; the generate call is the only thing that moves a
- * credit, and it carries an idempotency key so a double click cannot pay twice.
+ * THE PRICE IS SHOWN BEFORE ANYTHING IS SPENT (AC-28.5). It is the live price
+ * of one image times the number asked for, read again whenever the page comes
+ * back into view, and SENT with the press: the server refuses when the live
+ * price is no longer the one shown, and the new one is shown instead.
  *
- * NOTHING NAMES A MODEL, A PROVIDER OR A PROMPT (AC-28.8). The screen shows a
- * picture, a price in BrandSpace credits and where the file went.
- *
- * NO LOGO IS STAMPED (AC-28.7), and the screen says so rather than leaving the
- * author to wonder why their wordmark is absent: identity guides generation, it
- * does not overlay artwork.
+ * NOTHING NAMES A MODEL, A PROVIDER OR A PROMPT (AC-28.8).
  */
 
 export interface CreativeFormatOption {
@@ -40,173 +55,205 @@ export interface CreativeFormatOption {
   readonly label: string;
   readonly size: string;
   readonly aspect: string;
+  /** Where this shape is used, in words. */
+  readonly fits: string;
 }
 
-export interface CreativeResultView {
-  readonly assetId: string;
-  readonly formatKey: string;
+/** A finished image: its job, and the short-lived grant it is shown with. */
+export interface ImageShot {
+  readonly job: CreativeJobState;
   readonly previewToken: string | null;
   readonly name: string;
-  /** 4b (D-627) — the balance asked for and the one measured, when both exist. */
-  readonly colourBalance?: ColourBalance | null;
-  readonly colourBalanceMeasured?: ColourBalance | null;
 }
 
-export interface CreativeStudioLabels {
+/** "From your plan": a real post with no image, or a theme of the strategy. */
+export interface PlanIdea {
+  readonly key: string;
+  readonly title: string;
+  /** When the post is scheduled; null for a theme. */
+  readonly when: string | null;
+  /** The post the finished image goes to; null for a theme. */
+  readonly contentItemId: string | null;
+}
+
+export interface BrandKitSummary {
+  readonly palette: readonly string[];
+  readonly ruleCount: number;
+  readonly hasLogo: boolean;
+  /** Brand Brain → Brand kit; null when the reader may not open it. */
+  readonly editHref: string | null;
+}
+
+/** What one press asks for. The size is a part of it, never read from elsewhere. */
+interface Ask {
+  readonly mode: ImageMode;
+  readonly product: string;
+  readonly styleKey: string | null;
   readonly brief: string;
-  readonly briefHint: string;
-  readonly briefPlaceholder: string;
-  readonly format: string;
-  readonly formatHint: string;
-  /** PR A (item 6, F-106) — the image quality choice. */
-  readonly quality: string;
-  readonly qualityHint: string;
-  /** PR B — the brand's real logo on the image, and an optional headline. */
-  readonly addLogo: string;
-  readonly addLogoHint: string;
   readonly headline: string;
-  readonly headlineHint: string;
-  readonly qualityLow: string;
-  readonly qualityMedium: string;
-  readonly qualityHigh: string;
-  /** PR A2 — the AI budget refusals, with `{time}`. */
-  readonly aiLimitDaily: string;
-  readonly aiLimitMonthly: string;
-  readonly generate: string;
-  readonly generating: string;
-  readonly cost: string;
-  readonly costUnit: string;
-  readonly result: string;
-  readonly resultEmpty: string;
-  readonly saved: string;
-  readonly openInLibrary: string;
-  readonly useInContent: string;
-  readonly regenerate: string;
-  readonly adapt: string;
-  readonly adaptHint: string;
-  readonly noLogoNotice: string;
-  readonly generatedBadge: string;
-  readonly scanning: string;
-  readonly failed: string;
-  readonly insufficientCredits: string;
-  /** D-573 — the platform AI ceiling is reached. */
-  readonly aiPaused?: string;
-  /** The prototype's purple line, the brand named: "Uses … from Brand Brain." */
-  readonly usesBrand?: string;
-  /** PR 1 (D-597) — the image is a background job. */
-  readonly leaveOk: string;
-  /** Owner, 2026-12-02 — the result opens larger, with a Download button. */
-  readonly enlarge: string;
-  readonly download: string;
-  readonly close: string;
-  readonly stillWorking: string;
-  /** A finished job's failure, by its reason key (`creative.job.failed.*`). */
-  readonly jobFailed: Readonly<Record<string, string>>;
-  /** 4b (D-627) — the colour balance row, and "Target … · Measured …" by the result. */
-  readonly colourBalance?: ColourBalanceLabels;
-  readonly colourBalanceResult?: string;
+  readonly badge: string;
+  readonly layoutKey: string | null;
+  readonly formatKey: string;
+  readonly quality: Quality;
+  readonly addLogo: boolean;
+  readonly colourBalance: ColourBalance | null;
 }
 
-/** The customer-safe codes the API can return, mapped to something readable. */
-/** PR A (item 6, F-106) — the provider's image quality values, in the order shown. */
-/** PR 1 (D-597) — a finished image is shown again on return for this long. */
+interface Price {
+  /** One image, in milli-credits, and what it is the price of. */
+  readonly each: string;
+  readonly of: string;
+  readonly covered: number;
+  readonly offer: ImageCount | null;
+}
+
+/** PR 1 (D-597) — finished images are shown again on return for this long. */
 const RESUME_FINISHED_MS = 30 * 60_000;
 
+/** PR A (item 6, F-106) — the image quality values, in the order shown. */
 const IMAGE_QUALITIES = ['low', 'medium', 'high'] as const;
-type ImageQualityChoice = (typeof IMAGE_QUALITIES)[number];
-
-const FAILURE_KEYS: Readonly<
-  Record<string, keyof Omit<CreativeStudioLabels, 'jobFailed' | 'colourBalance'>>
-> = {
-  INSUFFICIENT_CREDITS: 'insufficientCredits',
-  QUOTA_EXCEEDED: 'insufficientCredits',
-  AI_PAUSED: 'aiPaused',
+type Quality = (typeof IMAGE_QUALITIES)[number];
+const QUALITY_KEYS: Readonly<Record<Quality, MessageKey>> = {
+  low: 'creative.qualityLow',
+  medium: 'creative.qualityMedium',
+  high: 'creative.qualityHigh',
 };
+
+const FAILURE_KEYS: Readonly<Record<string, MessageKey>> = {
+  INSUFFICIENT_CREDITS: 'creative.insufficientCredits',
+  QUOTA_EXCEEDED: 'creative.insufficientCredits',
+  AI_PAUSED: 'ai.paused',
+};
+
+/** A refusal from the server, with what it says about itself. */
+class Refusal extends Error {
+  constructor(
+    readonly code: string,
+    readonly details: Readonly<Record<string, unknown>>,
+    readonly sentence: string | null,
+  ) {
+    super(code);
+  }
+}
 
 export function CreativeStudioView({
   locale,
   brandId,
   formats,
-  labels,
-  initialResult,
+  styles,
+  layouts,
+  kit,
+  ideas,
+  earlier,
+  start,
   identity = null,
   colourBalance: balanceSetup = null,
 }: {
   readonly locale: string;
   readonly brandId: string;
   readonly formats: readonly CreativeFormatOption[];
-  readonly labels: CreativeStudioLabels;
-  /** A result carried back by a reload, so a refresh does not lose the image. */
-  readonly initialResult: CreativeResultView | null;
+  /** The brand's photo styles that are on. Their prompts never come here. */
+  readonly styles: readonly PhotoStyleChoice[];
+  readonly layouts: readonly ImageLayout[];
+  readonly kit: BrandKitSummary;
+  readonly ideas: readonly PlanIdea[];
+  /** The person's own earlier images on this brand, newest first. */
+  readonly earlier: readonly ImageShot[];
+  /** What the page was opened with (a link from the Brand kit). */
+  readonly start: {
+    readonly mode: ImageMode;
+    readonly styleKey: string | null;
+    readonly layoutKey: string | null;
+  };
   /** What the image draws on — opened from the purple line. */
   readonly identity?: ReactNode;
   /**
-   * 4b (D-627) — the colour balance row; null when the brand's palette has
-   * fewer than three colours (the row is then not shown and nothing is sent).
+   * 4b (D-627) — the colour balance; null when the brand's palette has fewer
+   * than three colours (the row is then not shown and nothing is sent).
    */
   readonly colourBalance?: ColourBalanceSetup | null;
 }) {
+  const t = useT();
+  const language = locale === 'ar' ? 'ar' : 'en';
   const router = useRouter();
   const fieldId = useId();
+  const resultsRef = useRef<HTMLDivElement>(null);
 
+  // ------------------------------------------------------------ the form ---
+  const [mode, setMode] = useState<ImageMode>(start.mode);
+  const [product, setProduct] = useState('');
+  const [styleKey, setStyleKey] = useState<string | null>(start.styleKey ?? styles[0]?.key ?? null);
+  const [detail, setDetail] = useState('');
   const [brief, setBrief] = useState('');
-  const [formatKey, setFormatKey] = useState(formats[0]?.key ?? 'square');
-  /*
-   * PR A (item 6, F-106) — THE QUALITY, MEDIUM UNLESS THE READER CHOOSES. Sent
-   * with the quote and the generation, so the price shown is the quality's.
-   */
-  const [quality, setQuality] = useState<ImageQualityChoice>('medium');
-  const [enlarged, setEnlarged] = useState(false);
-  // PR B — the brand's real logo (on by default) and an optional headline.
-  const [addLogo, setAddLogo] = useState(true);
   const [headline, setHeadline] = useState('');
-  /*
-   * 4b (D-627) — THE COLOUR BALANCE SENT WITH THE IMAGE: the brand's default
-   * (else the platform's) until the reader moves it. Adds no credits.
-   */
+  const [offerHeadline, setOfferHeadline] = useState('');
+  const [badge, setBadge] = useState('');
+  const [layoutKey, setLayoutKey] = useState<string | null>(
+    start.layoutKey ?? layouts[0]?.key ?? null,
+  );
+  const [formatKey, setFormatKey] = useState(formats[0]?.key ?? 'square');
+  const [quality, setQuality] = useState<Quality>('medium');
+  const [addLogo, setAddLogo] = useState(true);
+  const [count, setCount] = useState<ImageCount>(1);
   const [colourBalance, setColourBalance] = useState<ColourBalance | null>(() =>
     balanceSetup ? initialColourBalance(balanceSetup) : null,
   );
+  /** The post picked from "From your plan": the finished image goes to it. */
+  const [forPost, setForPost] = useState<PlanIdea | null>(null);
+
+  const style = styles.find((entry) => entry.key === styleKey) ?? null;
+  const layout = layouts.find((entry) => entry.key === layoutKey) ?? null;
+  const balanceApplies = colourBalanceApplies({ mode, style });
+  const ask: Ask = {
+    mode,
+    product: mode === 'words' ? '' : product.trim(),
+    styleKey: mode === 'words' ? null : styleKey,
+    brief: (mode === 'words' ? brief : detail).trim(),
+    headline: (mode === 'words' ? headline : mode === 'offer' ? offerHeadline : '').trim(),
+    badge: mode === 'offer' ? badge.trim() : '',
+    layoutKey: mode === 'offer' ? layoutKey : null,
+    formatKey,
+    quality,
+    addLogo,
+    colourBalance: balanceSetup && balanceApplies ? colourBalance : null,
+  };
+  /** What is still missing, in words; null when Generate can be pressed. */
+  const missing: MessageKey | null =
+    mode === 'words'
+      ? ask.brief === ''
+        ? 'creative.need.words'
+        : null
+      : ask.product === ''
+        ? 'creative.need.product'
+        : mode === 'offer' && ask.headline === ''
+          ? 'creative.need.headline'
+          : mode === 'offer' && layout?.kind === 'price-first' && ask.badge === ''
+            ? 'creative.need.badge'
+            : null;
+
+  // ------------------------------------------------------ what is running ---
   const [busy, setBusy] = useState(false);
   /*
-   * A SYNCHRONOUS GUARD, BECAUSE `busy` IS NOT ONE.
-   *
-   * `setBusy(true)` is a state update: two clicks in the same tick both read
-   * `busy === false`, both pass the check below and both fire. `disabled={busy}`
-   * has the same gap for the same reason. A ref changes on the line that sets
-   * it, which is what a double click actually needs.
+   * A SYNCHRONOUS GUARD, BECAUSE `busy` IS NOT ONE: two clicks in the same tick
+   * both read `busy === false`. A ref changes on the line that sets it.
    */
   const inFlight = useRef(false);
   /*
-   * THE IDEMPOTENCY KEY FOR THE CURRENT ATTEMPT.
-   *
-   * THIS USED TO BE `crypto.randomUUID()` INLINE IN THE REQUEST BODY, under a
-   * comment that said "a double click reuses it and the gateway replays the
-   * first outcome rather than charging twice". It did the opposite: minted
-   * inside the handler, every invocation produced a DIFFERENT key, so two
-   * requests for one image were two unrelated requests to the gateway — two
-   * provider calls, two charges, two assets. The one case the key existed for
-   * was the one case it could not cover.
-   *
-   * The key is now held against the (brief, format) the reader asked for, so a
-   * repeat of the SAME attempt carries the SAME key and the gateway replays.
-   * Changing the brief or the format is a different image and mints a new one,
-   * and so does a success — "generate another" with the same brief means
-   * another image, exactly as the original comment intended.
+   * ONE KEY PER ATTEMPT, held against exactly what was asked for, so the SAME
+   * press sent twice carries the same key and is answered with the same images.
+   * A finished press spends it: the next one is another set of images.
    */
   const attempt = useRef<{ signature: string; key: string } | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
-  const [estimate, setEstimate] = useState<string | null>(null);
-  const [result, setResult] = useState<CreativeResultView | null>(initialResult);
-  /*
-   * PR 1 (D-597) — THE IMAGE IS A BACKGROUND JOB. `generate` gets its id at
-   * once; the job is followed by its own status route (never by re-reading
-   * the page) and its result shown when it is ready. Leaving and coming back
-   * picks up an unfinished one.
-   */
-  const [jobId, setJobId] = useState<string | null>(null);
-  const [jobSince, setJobSince] = useState(0);
-  const followed = useCreativeJob(jobId, { locale });
+  const [notice, setNotice] = useState<string | null>(null);
+  const [runIds, setRunIds] = useState<readonly string[]>([]);
+  const [runSince, setRunSince] = useState(0);
+  const [open, setOpen] = useState<
+    | { readonly from: 'run'; readonly index: number }
+    | { readonly from: 'earlier'; readonly id: string }
+    | null
+  >(null);
+  const run = useCreativeJobs(runIds, { locale });
 
   const post = useCallback(
     async (path: string, body: unknown): Promise<Record<string, unknown>> => {
@@ -217,288 +264,590 @@ export function CreativeStudioView({
       });
       const payload = (await response.json().catch(() => ({}))) as Record<string, unknown>;
       if (!response.ok) {
-        const code =
-          typeof (payload['error'] as { code?: unknown } | undefined)?.code === 'string'
-            ? ((payload['error'] as { code: string }).code satisfies string)
-            : 'INTERNAL';
-        // PR A2: a daily/monthly AI budget is named, with its reset time.
-        const limit = aiLimitMessage(
-          payload as ApiErrorBody,
-          { 'ai.limit.daily': labels.aiLimitDaily, 'ai.limit.monthly': labels.aiLimitMonthly },
-          locale,
+        const error = (payload as ApiErrorBody).error;
+        throw new Refusal(
+          typeof error?.code === 'string' ? error.code : 'INTERNAL',
+          error?.details ?? {},
+          // PR A2: a daily/monthly AI budget is named, with its reset time.
+          aiLimitMessage(
+            payload as ApiErrorBody,
+            { 'ai.limit.daily': t('ai.limit.daily'), 'ai.limit.monthly': t('ai.limit.monthly') },
+            locale,
+          ),
         );
-        throw new Error(limit ? `LIMIT:${limit}` : code);
       }
       return payload;
     },
-    [],
+    [locale, t],
   );
 
+  // ----------------------------------------------------------- the price ---
+  const [price, setPrice] = useState<Price | null>(null);
+  const newest = useRef(0);
   /*
-   * THE PRICE, ASKED FOR AS SOON AS A FORMAT IS CHOSEN. A quote reserves
-   * nothing, so asking early costs nothing and means the author never presses
-   * a button whose price they have not seen.
+   * THE LIVE PRICE OF ONE IMAGE of this size and quality, and how many the
+   * credits cover. A quote reserves nothing. A later question's answer always
+   * wins over an earlier one's.
    */
-  const refreshQuote = useCallback(
-    async (key: string, chosenQuality: ImageQualityChoice = 'medium') => {
-      try {
-        const payload = await post('quote', { formatKey: key, quality: chosenQuality });
-        setEstimate(typeof payload['estimateMilli'] === 'string' ? payload['estimateMilli'] : null);
-      } catch {
-        // A quote that cannot be fetched is not an error worth interrupting for;
-        // the generate call will report a real failure honestly.
-        setEstimate(null);
-      }
+  const quote = useCallback(
+    async (format: string, chosen: Quality, images: ImageCount): Promise<Price | null> => {
+      const turn = ++newest.current;
+      const found = await post('quote', { formatKey: format, quality: chosen, count: images }).then(
+        (payload): Price | null =>
+          typeof payload['estimateMilli'] === 'string'
+            ? {
+                each: payload['estimateMilli'],
+                of: `${format}:${chosen}`,
+                covered: typeof payload['covered'] === 'number' ? payload['covered'] : images,
+                offer: (payload['offer'] as ImageCount | null | undefined) ?? null,
+              }
+            : null,
+        // A price that cannot be read is not worth interrupting for here: with
+        // no price on the button, pressing it asks again and says so.
+        () => null,
+      );
+      if (turn === newest.current) setPrice(found);
+      return found;
     },
     [post],
   );
+  useEffect(() => {
+    void quote(formatKey, quality, count);
+  }, [quote, formatKey, quality, count]);
+  /* The price may have changed while the page was open and out of sight. */
+  useEffect(() => {
+    const again = () => {
+      if (document.visibilityState === 'visible') void quote(formatKey, quality, count);
+    };
+    document.addEventListener('visibilitychange', again);
+    window.addEventListener('focus', again);
+    return () => {
+      document.removeEventListener('visibilitychange', again);
+      window.removeEventListener('focus', again);
+    };
+  }, [quote, formatKey, quality, count]);
+
+  const shown = price && price.of === `${formatKey}:${quality}` ? price : null;
+  const short = shown !== null && shown.covered < count;
+
+  // ------------------------------------------------------------ generate ---
+  const say = (key: MessageKey, values: Readonly<Record<string, string>> = {}) =>
+    Object.entries(values).reduce<string>(
+      (text, [name, value]) => text.replace(`{${name}}`, value),
+      t(key),
+    );
 
   /**
-   * GENERATE, FOR AN EXPLICITLY NAMED FORMAT (AC-28.2).
-   *
-   * THE ARGUMENT IS THE FIX, AND IT IS NOT A STYLE PREFERENCE. This read
-   * `formatKey` out of the closure, and the adaptation buttons did
-   * `setFormatKey(next)` immediately followed by `generate()`. A React state
-   * update is asynchronous: the callback in that click still closes over the
-   * PREVIOUS render's `formatKey`, so "Square, then adapt to Story" generated
-   * another SQUARE — silently, at full price, and reported as a story.
-   *
-   * `setTimeout`, a `useEffect` on `formatKey`, or a ref would each have made
-   * the symptom go away while leaving the same question ("which format is this
-   * call for?") answered by whatever state happened to have settled. The
-   * target is now a PARAMETER, so the answer is at the call site and cannot
-   * drift from it.
-   *
-   * THE ARGUMENT IS ALSO WHAT COMES BACK. The result records the format the
-   * SERVER says it produced, falling back to the format asked for — never to
-   * the dropdown, which the reader may have moved since.
+   * GENERATE WHAT IS NAMED, never what the form happens to hold when the
+   * request leaves (AC-28.2): the adaptation buttons ask for another size in
+   * the same press, and the size is part of what they pass.
    */
-  const generate = useCallback(
-    async (targetFormatKey: string) => {
-      if (brief.trim() === '' || busy || inFlight.current) return;
-      inFlight.current = true;
-      setBusy(true);
-      setFailure(null);
-      let started = false;
-
-      // A different logo choice or headline is a different ask, with its own key.
-      const signature = `${targetFormatKey}::${quality}::${addLogo ? 1 : 0}::${headline.trim()}::${colourBalance ? formatColourBalance(colourBalance) : '-'}::${brief.trim()}`;
-      if (attempt.current?.signature !== signature) {
-        attempt.current = { signature, key: crypto.randomUUID() };
-      }
-      const idempotencyKey = attempt.current.key;
-      try {
-        const payload = await post('generate', {
-          brandId,
-          brief: brief.trim(),
-          formatKey: targetFormatKey,
-          quality,
-          addLogo,
-          ...(headline.trim() !== '' ? { headline: headline.trim() } : {}),
-          ...(colourBalance ? { colourBalance } : {}),
-          // ONE KEY PER ATTEMPT — see `attempt` above for why it is held in a
-          // ref rather than minted here (AC-28.6).
-          idempotencyKey,
-        });
-        if (typeof payload['jobId'] === 'string') {
-          // Busy until the job finishes; `followed` below takes it from here.
-          started = true;
-          setJobSince(Date.now());
-          setJobId(payload['jobId']);
-        }
-      } catch (error: unknown) {
-        const code = error instanceof Error ? error.message : 'INTERNAL';
-        if (code.startsWith('LIMIT:')) {
-          setFailure(code.slice('LIMIT:'.length));
-          return;
-        }
-        const key = FAILURE_KEYS[code];
-        setFailure((key ? labels[key] : undefined) ?? labels.failed);
-      } finally {
-        inFlight.current = false;
-        if (!started) setBusy(false);
-      }
-    },
-    [brandId, brief, busy, labels, post, quality, addLogo, headline, colourBalance],
-  );
-
-  /*
-   * THE JOB'S OWN STATE, NEVER A GUESS. A finished job spends its key either
-   * way: a success means "another image" next time, and a failure (nothing
-   * charged) needs a NEW job, because the same key answers with the same
-   * finished job.
-   */
-  useEffect(() => {
-    const job = followed.job;
-    if (!job || job.id !== jobId) return;
-    if (job.status === 'SUCCEEDED' && job.assetId) {
-      setResult({
-        assetId: job.assetId,
-        formatKey: job.formatKey,
-        previewToken: followed.previewToken,
-        name: followed.name ?? '',
-        colourBalance: job.colourBalance ?? null,
-        colourBalanceMeasured: job.colourBalanceMeasured ?? null,
-      });
-      attempt.current = null;
-      setJobId(null);
-      setBusy(false);
-      // The library's storage figures and the asset list have both moved.
-      router.refresh();
-    } else if (job.status === 'FAILED') {
-      setFailure(labels.jobFailed[job.failureReason ?? ''] ?? labels.failed);
-      attempt.current = null;
-      setJobId(null);
-      setBusy(false);
+  const generate = async (asked: Ask, images: ImageCount) => {
+    if (busy || inFlight.current) return;
+    inFlight.current = true;
+    setBusy(true);
+    setFailure(null);
+    setNotice(null);
+    let started = false;
+    const signature = JSON.stringify([asked, images]);
+    if (attempt.current?.signature !== signature) {
+      attempt.current = { signature, key: crypto.randomUUID() };
     }
-  }, [followed, jobId, labels, router]);
-  useEffect(() => {
-    if (followed.stale) setBusy(false);
-  }, [followed.stale]);
+    try {
+      /*
+       * ONLY A PRICE THAT WAS ON THE SCREEN IS AGREED TO. Another size or
+       * quality may cost something else: then it is shown, and nothing starts.
+       */
+      const agreed = price;
+      const of = `${asked.formatKey}:${asked.quality}`;
+      const live = agreed?.of === of ? agreed : await quote(asked.formatKey, asked.quality, images);
+      if (!live) throw new Refusal('NO_PRICE', {}, t('creative.price.unknown'));
+      if (!agreed || (agreed.of !== of && agreed.each !== live.each)) {
+        setNotice(say('creative.price.changed', { price: formatCredits(live.each, locale) }));
+        return;
+      }
+      const payload = await post('generate', {
+        brandId,
+        mode: asked.mode,
+        ...(asked.brief !== '' ? { brief: asked.brief } : {}),
+        ...(asked.product !== '' ? { product: asked.product } : {}),
+        ...(asked.styleKey ? { styleKey: asked.styleKey } : {}),
+        ...(asked.layoutKey ? { layoutKey: asked.layoutKey } : {}),
+        ...(asked.badge !== '' ? { badge: asked.badge } : {}),
+        ...(asked.headline !== '' ? { headline: asked.headline } : {}),
+        ...(asked.colourBalance ? { colourBalance: asked.colourBalance } : {}),
+        formatKey: asked.formatKey,
+        quality: asked.quality,
+        addLogo: asked.addLogo,
+        count: images,
+        expectedPriceMilli: live.each,
+        idempotencyKey: attempt.current.key,
+      });
+      const jobs = Array.isArray(payload['jobs'])
+        ? (payload['jobs'] as { id: string }[]).map((job) => job.id)
+        : typeof payload['jobId'] === 'string'
+          ? [payload['jobId']]
+          : [];
+      if (jobs.length > 0) {
+        // Busy until every image finishes; `run` takes it from here.
+        started = true;
+        setRunSince(Date.now());
+        setRunIds(jobs);
+        setOpen(null);
+        requestAnimationFrame(() =>
+          resultsRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }),
+        );
+      }
+    } catch (error: unknown) {
+      const refusal = error instanceof Refusal ? error : new Refusal('INTERNAL', {}, null);
+      const reason = refusal.details['reason'];
+      if (reason === 'PRICE_CHANGED' && typeof refusal.details['priceMilli'] === 'string') {
+        // Nothing was made or charged. The new price goes on the button.
+        setNotice(
+          say('creative.price.changed', {
+            price: formatCredits(refusal.details['priceMilli'], locale),
+          }),
+        );
+        await quote(asked.formatKey, asked.quality, images);
+      } else if (reason === 'CREDITS_COVER_SOME') {
+        await quote(asked.formatKey, asked.quality, images);
+      } else {
+        setFailure(refusal.sentence ?? t(FAILURE_KEYS[refusal.code] ?? 'creative.failed'));
+      }
+    } finally {
+      inFlight.current = false;
+      if (!started) setBusy(false);
+    }
+  };
 
   /*
-   * Back on the page: the newest image asked for HERE (not from a post) is
-   * followed again while it is still being made, and shown if it finished in
-   * the last 30 minutes, so "leave and come back" finds the result.
+   * EACH IMAGE'S OWN STATE, NEVER A GUESS. When every one has finished the key
+   * is spent: a success means "another image" next time, and a failure needs a
+   * new job, because the same key answers with the same finished one.
+   */
+  const runDone = runIds.length > 0 && run.every((entry) => finished(entry.job));
+  const stale = run.some((entry) => entry.stale);
+  useEffect(() => {
+    if (!runDone) return;
+    attempt.current = null;
+    setBusy(false);
+    // The library's figures, the earlier images and the credits have all moved.
+    router.refresh();
+  }, [runDone, router]);
+  useEffect(() => {
+    if (stale) setBusy(false);
+  }, [stale]);
+
+  const failureText = (job: CreativeJobState): string => {
+    if (job.refund) {
+      return say(job.refund === 'done' ? 'creative.refund.done' : 'creative.refund.due', {
+        credits: formatCredits(job.creditsRefundedMilli ?? job.creditsChargedMilli ?? '0', locale),
+      });
+    }
+    return t(JOB_FAILURES[job.failureReason ?? ''] ?? 'creative.failed');
+  };
+  const soleFailure = runIds.length === 1 && run[0]?.job?.status === 'FAILED' ? run[0].job : null;
+
+  /*
+   * Back on the page: the newest images asked for HERE (not from a post) are
+   * followed again while they are being made, and shown if they finished in the
+   * last 30 minutes, so "leave and come back" finds them.
    */
   useEffect(() => {
     let stopped = false;
     const query = new URLSearchParams({ brandId });
     void fetch(`/api/creative/jobs?${query.toString()}`, { cache: 'no-store' })
       .then((response) => (response.ok ? response.json() : null))
-      .then(
-        (
-          payload: {
-            jobs?: {
-              id: string;
-              status: string;
-              contentVariantId: string | null;
-              createdAt: string;
-              completedAt: string | null;
-            }[];
-          } | null,
-        ) => {
-          const job = payload?.jobs?.find((entry) => entry.contentVariantId === null);
-          if (stopped || !job) return;
-          const unfinished = job.status === 'QUEUED' || job.status === 'RUNNING';
-          const recent =
+      .then((payload: { jobs?: CreativeJobState[] } | null) => {
+        const last = payload?.jobs?.find((entry) => entry.contentVariantId === null);
+        if (stopped || !last) return;
+        const batch = last.batchId
+          ? (payload?.jobs ?? []).filter((entry) => entry.batchId === last.batchId)
+          : [last];
+        const unfinished = batch.some((job) => !finished(job));
+        const recent = batch.some(
+          (job) =>
             job.status === 'SUCCEEDED' &&
-            job.completedAt !== null &&
-            Date.now() - Date.parse(job.completedAt) < RESUME_FINISHED_MS;
-          if (!unfinished && !recent) return;
-          setJobSince(Date.parse(job.createdAt) || Date.now());
-          setJobId((current) => current ?? job.id);
-          if (unfinished) setBusy(true);
-        },
-      )
+            Date.now() - Date.parse(job.completedAt ?? '') < RESUME_FINISHED_MS,
+        );
+        if (!unfinished && !recent) return;
+        // Newest first in the answer; shown in the order they were asked for.
+        const ids = [...batch].reverse().map((job) => job.id);
+        setRunSince(Date.parse(last.createdAt ?? '') || Date.now());
+        setRunIds((current) => (current.length > 0 ? current : ids));
+        if (unfinished) setBusy(true);
+      })
       .catch(() => undefined);
     return () => {
       stopped = true;
     };
   }, [brandId]);
 
-  /**
-   * THE FRAME THE RESULT IS SHOWN IN IS THE RESULT'S OWN (AC-28.2).
-   *
-   * Not the dropdown's. The picture on screen was framed by whatever format
-   * was selected at render time, so moving the dropdown after a generation
-   * re-cropped a finished image into a shape it is not — and after the stale
-   * closure above, the frame and the bytes disagreed by construction.
-   *
-   * A result whose format is no longer in the catalogue falls back to square
-   * rather than to the selection, because an unknown shape is not a reason to
-   * assert a different one.
-   */
-  /*
-   * "GENERATE · N" FROM THE FIRST RENDER (review of #67): the price of the
-   * format already chosen, not only after the switch moves.
-   */
-  const firstFormat = formats[0]?.key;
-  useEffect(() => {
-    if (firstFormat) void refreshQuote(firstFormat);
-  }, [firstFormat, refreshQuote]);
+  // ------------------------------------------------------------- showing ---
+  const titleOf = (job: CreativeJobState): string => {
+    const styled = styles.find((entry) => entry.key === job.styleKey)?.name[language];
+    return job.product
+      ? [job.product, styled].filter(Boolean).join(t('creative.titleJoin'))
+      : (job.brief ?? '');
+  };
+  const shotOf = (entry: FollowedJob | undefined): ImageShot | null =>
+    entry?.job?.status === 'SUCCEEDED' && entry.job.assetId
+      ? { job: entry.job, previewToken: entry.previewToken, name: entry.name ?? '' }
+      : null;
+  const older = earlier.filter((shot) => !runIds.includes(shot.job.id));
+  const opened =
+    open === null
+      ? // One image needs no grid: it is shown open at once.
+        runIds.length === 1
+        ? shotOf(run[0])
+        : null
+      : open.from === 'run'
+        ? shotOf(run[open.index])
+        : (earlier.find((shot) => shot.job.id === open.id) ?? null);
 
-  const resultFormat = result
-    ? (formats.find((format) => format.key === result.formatKey) ?? null)
-    : null;
+  /** The same thing again, or in another size: the image's own ask, not the form's. */
+  const askOf = (job: CreativeJobState, format = job.formatKey): Ask => ({
+    mode: job.mode ?? 'words',
+    product: job.product ?? '',
+    styleKey: job.styleKey ?? null,
+    // A product photo with no detail is kept with the product as its request.
+    brief: job.brief === job.product ? '' : (job.brief ?? ''),
+    headline: job.headline ?? '',
+    badge: job.badge ?? '',
+    layoutKey: job.layoutKey ?? null,
+    formatKey: format,
+    quality: job.quality ?? 'medium',
+    addLogo: job.addLogo ?? true,
+    colourBalance: job.colourBalance ?? null,
+  });
+  const again = (job: CreativeJobState, format = job.formatKey) => {
+    const next = askOf(job, format);
+    // The price on the button follows what was pressed.
+    setFormatKey(next.formatKey);
+    setQuality(next.quality);
+    setCount(1);
+    void generate(next, 1);
+  };
+
+  const pick = (idea: PlanIdea) => {
+    setMode('words');
+    setBrief(idea.title);
+    setForPost(idea.contentItemId ? idea : null);
+    document.getElementById(`${fieldId}-brief`)?.focus();
+  };
+
+  const useHref = (job: CreativeJobState) =>
+    forPost?.contentItemId
+      ? `/${locale}/content/compose?${new URLSearchParams({
+          item: forPost.contentItemId,
+          attach: job.assetId ?? '',
+        }).toString()}`
+      : `/${locale}/content/compose?${new URLSearchParams({
+          mode: 'ai',
+          asset: job.assetId ?? '',
+        }).toString()}`;
+
+  const sampleColours = { main: kit.palette[0] ?? null, accent: kit.palette[2] ?? null };
+  const balanceStyles = styles
+    .filter((entry) => entry.colourBalance)
+    .map((entry) => entry.name[language]);
+
+  const results = opened ? (
+    <OpenImage
+      locale={locale}
+      shot={opened}
+      title={titleOf(opened.job)}
+      format={formats.find((format) => format.key === opened.job.formatKey) ?? null}
+      formats={formats}
+      busy={busy}
+      useHref={useHref(opened.job)}
+      back={open ? () => setOpen(null) : null}
+      backKey={
+        open?.from === 'run' && runIds.length > 1 ? 'creative.open.options' : 'creative.open.back'
+      }
+      // Not with a style or a layout that is no longer on offer.
+      onAgain={
+        (!opened.job.styleKey || styles.some((entry) => entry.key === opened.job.styleKey)) &&
+        (!opened.job.layoutKey || layouts.some((entry) => entry.key === opened.job.layoutKey))
+          ? (format) => again(opened.job, format)
+          : null
+      }
+    />
+  ) : runIds.length > 0 && !soleFailure ? (
+    <section className="bsp-gs-run" data-testid="creative-run">
+      <div className="bsp-gs-run-h">
+        <b>{run[0]?.job ? <bdi>{titleOf(run[0].job)}</bdi> : t('creative.result')}</b>
+        <span>
+          {formats.find((format) => format.key === (run[0]?.job?.formatKey ?? formatKey))?.label}
+        </span>
+      </div>
+      <div
+        className="bsp-gs-grid"
+        data-format={run[0]?.job?.formatKey ?? formatKey}
+        data-count={runIds.length}
+        data-testid="creative-options"
+      >
+        {run.map((entry, index) => {
+          const shot = shotOf(entry);
+          const format = entry.job?.formatKey ?? formatKey;
+          if (entry.job?.status === 'FAILED') {
+            return (
+              <div
+                key={runIds[index]}
+                className="bsp-gs-shot bsp-gs-fail"
+                data-format={format}
+                data-testid={`creative-option-failed-${index + 1}`}
+              >
+                <p>{failureText(entry.job)}</p>
+              </div>
+            );
+          }
+          return shot ? (
+            <Tile
+              key={shot.job.id}
+              locale={locale}
+              shot={shot}
+              label={say('creative.openOption', { n: String(index + 1) })}
+              testId={`creative-option-${index + 1}`}
+              useHref={useHref(shot.job)}
+              onOpen={() => setOpen({ from: 'run', index })}
+            />
+          ) : (
+            <span
+              key={runIds[index]}
+              className="bsp-gs-shot bsp-gs-wait"
+              data-format={format}
+              data-testid={`creative-option-waiting-${index + 1}`}
+            />
+          );
+        })}
+      </div>
+    </section>
+  ) : null;
 
   return (
     <div className="bsp-gen-wrap" data-testid="creative-studio">
-      {failure ? (
+      {(failure ?? soleFailure) ? (
         <div className="bsp-gen-failure" role="alert" data-testid="creative-failure">
-          {failure}
+          {failure ?? (soleFailure ? failureText(soleFailure) : null)}
         </div>
       ) : null}
 
-      {/*
-        THE PROTOTYPE'S GENERATE TAB (`Main.dc.html` lines 1264–1280): the
-        brief, the format switch, what the image draws on and Generate in the
-        left card; the result in the 360px card beside it.
-      */}
-      <div className="bsp-gen">
-        {/* --------------------------------------------------- the brief --- */}
-        <section className="bsp-card bsp-gen-form" data-testid="creative-form">
-          <label className="bsp-gen-label" htmlFor={`${fieldId}-brief`}>
-            {labels.brief}
-          </label>
-          <textarea
-            className="bs-control bsp-gen-brief"
-            id={`${fieldId}-brief`}
-            dir="auto"
-            value={brief}
-            placeholder={labels.briefPlaceholder}
-            onChange={(event) => setBrief(event.target.value)}
-            maxLength={1_000}
-            aria-describedby={`${fieldId}-brief-hint`}
-            data-testid="creative-brief"
-          />
-          <span id={`${fieldId}-brief-hint`} className="bs-sr-only">
-            {labels.briefHint}
-          </span>
+      <div className="bsp-gs">
+        {/* ---------------------------------------------- what to make --- */}
+        <section className="bsp-card bsp-gs-side" data-testid="creative-form">
+          <div
+            className="bsp-seg bsp-gs-modes"
+            role="group"
+            aria-label={t('creative.mode')}
+            data-testid="creative-mode"
+            data-value={mode}
+          >
+            <SegmentPill selector='[aria-pressed="true"]' />
+            {IMAGE_MODES.map((entry) => (
+              <button
+                key={entry}
+                type="button"
+                className="bsp-seg-item"
+                aria-pressed={entry === mode}
+                onClick={() => setMode(entry)}
+                data-testid={`creative-mode-${entry}`}
+              >
+                {t(`creative.mode.${entry}` as MessageKey)}
+              </button>
+            ))}
+          </div>
 
-          <div className="bsp-gen-row">
-            <span className="bsp-lbl" id={`${fieldId}-format`}>
-              {labels.format}
+          {mode === 'words' ? (
+            <Field id={`${fieldId}-brief`} label={t('creative.brief')}>
+              <textarea
+                className="bs-control bsp-gen-brief"
+                id={`${fieldId}-brief`}
+                dir="auto"
+                value={brief}
+                placeholder={t('creative.briefPlaceholder')}
+                onChange={(event) => setBrief(event.target.value)}
+                maxLength={1_000}
+                aria-describedby={`${fieldId}-brief-hint`}
+                data-testid="creative-brief"
+              />
+              <span id={`${fieldId}-brief-hint`} className="bs-sr-only">
+                {t('creative.briefHint')}
+              </span>
+            </Field>
+          ) : (
+            <>
+              <Field id={`${fieldId}-product`} label={t('creative.product')}>
+                <input
+                  id={`${fieldId}-product`}
+                  className="bs-control"
+                  type="text"
+                  dir="auto"
+                  value={product}
+                  placeholder={t('creative.productPlaceholder')}
+                  maxLength={IMAGE_PRODUCT_MAX}
+                  onChange={(event) => setProduct(event.target.value)}
+                  data-testid="creative-product"
+                />
+              </Field>
+              <div className="bsp-gs-f">
+                <span className="bsp-gen-label" id={`${fieldId}-style`}>
+                  {t('creative.style')}
+                </span>
+                <div
+                  className="bsp-gs-styles"
+                  role="group"
+                  aria-labelledby={`${fieldId}-style`}
+                  data-testid="creative-style"
+                  data-value={styleKey ?? ''}
+                >
+                  {styles.map((entry) => (
+                    <button
+                      key={entry.key}
+                      type="button"
+                      aria-pressed={entry.key === styleKey}
+                      title={entry.description[language]}
+                      onClick={() => setStyleKey(entry.key)}
+                      data-testid={`creative-style-${entry.key}`}
+                    >
+                      <StyleSample sample={entry.sample} colours={sampleColours} />
+                      <span>{entry.name[language]}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </>
+          )}
+
+          {mode === 'offer' ? (
+            <>
+              <div className="bsp-gs-offer">
+                <Field id={`${fieldId}-offer-headline`} label={t('creative.offer.headline')}>
+                  <input
+                    id={`${fieldId}-offer-headline`}
+                    className="bs-control"
+                    type="text"
+                    dir="auto"
+                    value={offerHeadline}
+                    placeholder={t('creative.offer.headlinePlaceholder')}
+                    maxLength={80}
+                    onChange={(event) => setOfferHeadline(event.target.value)}
+                    data-testid="creative-offer-headline"
+                  />
+                </Field>
+                <Field id={`${fieldId}-badge`} label={t('creative.offer.badge')}>
+                  <input
+                    id={`${fieldId}-badge`}
+                    className="bs-control"
+                    type="text"
+                    dir="auto"
+                    value={badge}
+                    placeholder={t('creative.offer.badgePlaceholder')}
+                    maxLength={IMAGE_BADGE_MAX}
+                    onChange={(event) => setBadge(event.target.value)}
+                    data-testid="creative-badge"
+                  />
+                </Field>
+              </div>
+              <div className="bsp-gs-f">
+                <span className="bsp-gen-label" id={`${fieldId}-layout`}>
+                  {t('creative.layout')}
+                </span>
+                <div
+                  className="bsp-gs-styles bsp-gs-layouts"
+                  role="group"
+                  aria-labelledby={`${fieldId}-layout`}
+                  data-testid="creative-layout"
+                  data-value={layoutKey ?? ''}
+                >
+                  {layouts.map((entry) => (
+                    <button
+                      key={entry.key}
+                      type="button"
+                      aria-pressed={entry.key === layoutKey}
+                      title={entry.description[language]}
+                      onClick={() => setLayoutKey(entry.key)}
+                      data-testid={`creative-layout-${entry.key}`}
+                    >
+                      <LayoutSample kind={entry.kind} colours={sampleColours} />
+                      <span>{entry.name[language]}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </>
+          ) : null}
+
+          {mode === 'words' ? (
+            <Field id={`${fieldId}-headline`} label={t('editor.media.headline')}>
+              <input
+                id={`${fieldId}-headline`}
+                className="bs-control"
+                type="text"
+                dir="auto"
+                value={headline}
+                maxLength={80}
+                onChange={(event) => setHeadline(event.target.value)}
+                aria-describedby={`${fieldId}-headline-hint`}
+                data-testid="creative-headline"
+              />
+              <span id={`${fieldId}-headline-hint`} className="bsp-gen-hint">
+                {t('editor.media.headlineHint')}
+              </span>
+            </Field>
+          ) : (
+            <Field
+              id={`${fieldId}-detail`}
+              label={t('creative.detail')}
+              hint={t('creative.optional')}
+            >
+              <textarea
+                className="bs-control bsp-gen-brief bsp-gs-detail"
+                id={`${fieldId}-detail`}
+                dir="auto"
+                value={detail}
+                placeholder={t('creative.detailPlaceholder')}
+                onChange={(event) => setDetail(event.target.value)}
+                maxLength={1_000}
+                data-testid="creative-detail"
+              />
+            </Field>
+          )}
+
+          <div className="bsp-gs-f">
+            <span className="bsp-gen-label">
+              <span id={`${fieldId}-format`}>{t('creative.format')}</span>
+              <small id={`${fieldId}-format-fits`} data-testid="creative-format-fits">
+                {formats.find((format) => format.key === formatKey)?.fits}
+              </small>
             </span>
             <div
-              className="bsp-seg bsp-gen-formats"
+              className="bsp-gs-sizes"
               role="group"
               aria-labelledby={`${fieldId}-format`}
+              aria-describedby={`${fieldId}-format-fits`}
               data-testid="creative-format"
               data-value={formatKey}
-              aria-describedby={`${fieldId}-format-hint`}
             >
-              <SegmentPill selector='[aria-pressed="true"]' />
               {formats.map((format) => (
                 <button
                   key={format.key}
                   type="button"
-                  className="bsp-seg-item"
                   aria-pressed={format.key === formatKey}
                   title={format.size}
                   data-value={format.key}
-                  onClick={() => {
-                    setFormatKey(format.key);
-                    void refreshQuote(format.key, quality);
-                  }}
+                  onClick={() => setFormatKey(format.key)}
                 >
+                  <i aria-hidden="true" data-format={format.key} />
                   {format.label}
                 </button>
               ))}
             </div>
           </div>
-          <span id={`${fieldId}-format-hint`} className="bs-sr-only">
-            {labels.formatHint}
-          </span>
 
-          {/*
-            PR A (item 6, F-106) — THE QUALITY. The same segmented control as the
-            format above (`bsp-seg`), so no new visual language; the price on
-            the button follows the choice.
-          */}
-          <div className="bsp-gen-row">
-            <span className="bsp-lbl" id={`${fieldId}-quality`}>
-              {labels.quality}
+          <div className="bsp-gs-line">
+            <span className="bsp-gen-label" id={`${fieldId}-quality`}>
+              {t('creative.quality')}
             </span>
             <div
               className="bsp-seg bsp-gen-formats"
@@ -516,304 +865,337 @@ export function CreativeStudioView({
                   className="bsp-seg-item"
                   aria-pressed={choice === quality}
                   data-value={choice}
-                  onClick={() => {
-                    setQuality(choice);
-                    void refreshQuote(formatKey, choice);
-                  }}
+                  onClick={() => setQuality(choice)}
                 >
-                  {choice === 'low'
-                    ? labels.qualityLow
-                    : choice === 'medium'
-                      ? labels.qualityMedium
-                      : labels.qualityHigh}
+                  {t(QUALITY_KEYS[choice])}
+                </button>
+              ))}
+            </div>
+            <span id={`${fieldId}-quality-hint`} className="bs-sr-only">
+              {t('creative.qualityHint')}
+            </span>
+          </div>
+
+          {/* What goes with every image, from the Brand kit. */}
+          <div className="bsp-gs-with" data-testid="creative-kit">
+            <span className="bsp-gen-label">
+              {t('creative.kit.title')}
+              {kit.editHref ? (
+                <Link href={kit.editHref} className="bsp-gs-link" data-testid="creative-kit-edit">
+                  {t('creative.kit.edit')}
+                </Link>
+              ) : null}
+            </span>
+            <span className="bsp-gs-kit">
+              {kit.palette.length > 0 ? <ColourDots colours={kit.palette.slice(0, 5)} /> : null}
+              <span data-testid="creative-kit-rules">
+                {kit.ruleCount === 0
+                  ? t(kit.palette.length > 0 ? 'creative.kit.colours' : 'creative.kit.nothing')
+                  : say('creative.kit.rules', { count: String(kit.ruleCount) })}
+              </span>
+            </span>
+            {identity ? (
+              <details className="bsp-gen-identity">
+                <summary className="bsp-gen-uses" data-testid="creative-uses">
+                  {t('creative.kit.more')}
+                </summary>
+                {identity}
+              </details>
+            ) : null}
+            <label className="bsp-gs-switch">
+              <input
+                type="checkbox"
+                className="bsp-tgl-in"
+                checked={addLogo}
+                onChange={(event) => setAddLogo(event.target.checked)}
+                data-testid="creative-logo"
+              />
+              <span>
+                {t('editor.media.addLogo')}
+                <small>{t(kit.hasLogo ? 'creative.kit.logoHint' : 'creative.kit.noLogo')}</small>
+              </span>
+            </label>
+          </div>
+
+          {balanceSetup && colourBalance ? (
+            balanceApplies ? (
+              <ColourBalanceRow
+                locale={locale}
+                brandId={brandId}
+                setup={balanceSetup}
+                labels={{
+                  title: t('creative.balance.title'),
+                  hint: t('creative.balance.hint'),
+                  presets: t('creative.balance.presets'),
+                  custom: t('creative.balance.custom'),
+                  recommended: t('creative.balance.recommended'),
+                  roles: {
+                    main: t('creative.balance.main'),
+                    second: t('creative.balance.second'),
+                    accent: t('creative.balance.accent'),
+                  },
+                  preview: t('creative.balance.preview'),
+                  save: t('creative.balance.save'),
+                  saved: say('creative.balance.saved', { brand: balanceSetup.brandName }),
+                  saveFailed: t('creative.balance.saveFailed'),
+                  saveDenied: t('creative.balance.saveDenied'),
+                }}
+                value={colourBalance}
+                onChange={setColourBalance}
+              />
+            ) : (
+              /* Hidden, and said so: nothing is dropped in silence (D-635). */
+              <p className="bsp-gen-hint bsp-gs-note" data-testid="creative-balance-hidden">
+                {balanceStyles.length > 0
+                  ? say('creative.balance.hidden', {
+                      styles: balanceStyles.join(t('creative.listJoin')),
+                    })
+                  : t('creative.balance.hiddenWords')}
+              </p>
+            )
+          ) : null}
+
+          <div className="bsp-gs-line">
+            <span className="bsp-gen-label" id={`${fieldId}-count`}>
+              {t('creative.count')}
+            </span>
+            <div
+              className="bsp-seg"
+              role="group"
+              aria-labelledby={`${fieldId}-count`}
+              data-testid="creative-count"
+              data-value={count}
+            >
+              <SegmentPill selector='[aria-pressed="true"]' />
+              {IMAGE_COUNTS.map((choice) => (
+                <button
+                  key={choice}
+                  type="button"
+                  className="bsp-seg-item"
+                  aria-pressed={choice === count}
+                  data-value={choice}
+                  onClick={() => setCount(choice)}
+                >
+                  {choice}
                 </button>
               ))}
             </div>
           </div>
-          <span id={`${fieldId}-quality-hint`} className="bs-sr-only">
-            {labels.qualityHint}
-          </span>
 
-          {/*
-            PR B — THE LOGO AND THE HEADLINE. The toggle row of the TikTok
-            options (`bsp-tg-row`, `bsp-tgl-in`) and the brief's own control
-            class: no new visual language.
-          */}
-          <label className="bsp-tg-row">
-            <span className="bsp-tg-text">
-              <span className="bsp-tg-l">{labels.addLogo}</span>
-              <span className="bsp-tg-s">{labels.addLogoHint}</span>
-            </span>
-            <input
-              type="checkbox"
-              className="bsp-tgl-in"
-              checked={addLogo}
-              onChange={(event) => setAddLogo(event.target.checked)}
-              data-testid="creative-logo"
-            />
-          </label>
-          <label className="bsp-gen-label" htmlFor={`${fieldId}-headline`}>
-            {labels.headline}
-          </label>
-          <input
-            id={`${fieldId}-headline`}
-            className="bs-control"
-            type="text"
-            dir="auto"
-            value={headline}
-            maxLength={80}
-            onChange={(event) => setHeadline(event.target.value)}
-            aria-describedby={`${fieldId}-headline-hint`}
-            data-testid="creative-headline"
-          />
-          <span id={`${fieldId}-headline-hint`} className="bsp-gen-hint">
-            {labels.headlineHint}
-          </span>
-
-          {/*
-            THE PROTOTYPE'S PURPLE LINE — what the image draws on. It opens the
-            product's card of the brand's palette, typefaces and notes, with the
-            rule that a logo is never added by itself.
-          */}
-          {identity ? (
-            <details className="bsp-gen-identity">
-              <summary className="bsp-gen-uses" data-testid="creative-uses">
-                {labels.usesBrand}
-              </summary>
-              <span className="bsp-gen-hint" data-testid="creative-no-logo">
-                {labels.noLogoNotice}
-              </span>
-              {identity}
-            </details>
-          ) : (
-            <span className="bsp-gen-uses" data-testid="creative-no-logo">
-              {labels.noLogoNotice}
-            </span>
-          )}
-
-          {balanceSetup && colourBalance && labels.colourBalance ? (
-            <ColourBalanceRow
-              locale={locale}
-              brandId={brandId}
-              setup={balanceSetup}
-              labels={labels.colourBalance}
-              value={colourBalance}
-              onChange={setColourBalance}
-            />
+          {forPost ? (
+            <p className="bsp-gen-hint bsp-gs-note" data-testid="creative-for-post">
+              {say('creative.plan.for', { title: forPost.title })}{' '}
+              <button type="button" className="bsp-gs-link" onClick={() => setForPost(null)}>
+                {t('creative.plan.clear')}
+              </button>
+            </p>
+          ) : null}
+          {notice ? (
+            <p className="bsp-gs-warn" role="status" data-testid="creative-price-changed">
+              {notice}
+            </p>
+          ) : null}
+          {short && shown ? (
+            /* BEFORE ANYTHING STARTS: how many of them the credits pay for. */
+            <p className="bsp-gs-warn" role="status" data-testid="creative-credits-short">
+              {shown.covered === 0
+                ? t('creative.insufficientCredits')
+                : say('creative.credits.some', {
+                    covered: String(shown.covered),
+                    count: String(count),
+                  })}
+              {shown.offer ? (
+                <button
+                  type="button"
+                  className="bsp-btn bsp-sm bsp-sec"
+                  onClick={() => setCount(shown.offer!)}
+                  data-testid="creative-credits-offer"
+                >
+                  {say('creative.credits.instead', { count: String(shown.offer) })}
+                </button>
+              ) : null}
+            </p>
           ) : null}
 
           <button
             type="button"
-            className="bsp-btn bsp-pur bsp-gen-go"
-            disabled={busy || brief.trim() === ''}
-            onClick={() => void generate(formatKey)}
+            className="bsp-btn bsp-pur bsp-gs-go"
+            disabled={busy || missing !== null || short}
+            onClick={() => void generate(ask, count)}
+            aria-describedby={`${fieldId}-price-note`}
             data-testid="creative-generate"
           >
-            {busy ? labels.generating : labels.generate}
-            {estimate !== null && !busy ? (
-              <span className="bsp-ltr bsp-gen-cost" data-testid="creative-estimate">
-                {' '}
-                · {formatCredits(estimate, locale)}
-                <span className="bs-sr-only"> {labels.costUnit}</span>
+            {busy ? t('creative.generating') : t('creative.generate')}
+            {shown !== null && !busy ? (
+              <span className="bsp-gen-cost" data-testid="creative-estimate">
+                <bdi>{formatCredits((BigInt(shown.each) * BigInt(count)).toString(), locale)}</bdi>{' '}
+                {t('creative.costUnit')}
               </span>
             ) : null}
           </button>
-          {jobId && !followed.stale ? (
+          <span
+            id={`${fieldId}-price-note`}
+            className="bsp-gen-hint"
+            data-testid="creative-price-note"
+          >
+            {missing
+              ? t(missing)
+              : shown
+                ? say('creative.price.each', { price: formatCredits(shown.each, locale) })
+                : null}
+          </span>
+          {busy && runIds.length > 0 && !stale ? (
             <p className="bsp-gen-hint" data-testid="creative-job-working" aria-live="polite">
               <WorkingStatus
                 testId="creative-job-status"
-                since={jobSince}
-                label={labels.generating}
+                since={runSince}
+                label={t('creative.generating')}
               />{' '}
               {/* Owner, 2026-12-02: its own line, under "Generating… 0:07". */}
               <span className="bsp-gen-leave" data-testid="creative-job-leave">
-                {labels.leaveOk}
+                {t('editor.media.leaveOkStudio')}
               </span>
             </p>
           ) : null}
-          {jobId && followed.stale ? (
+          {stale ? (
             <p className="bsp-gen-hint" data-testid="creative-job-stale" aria-live="polite">
-              {labels.stillWorking}
+              {t('editor.media.generateStale')}
             </p>
           ) : null}
         </section>
 
-        {/* -------------------------------------------------- the result --- */}
-        <section className="bsp-card bsp-gen-result" data-testid="creative-result">
-          <span className="bsp-lbl">{labels.result}</span>
-          {result === null ? (
-            <div className="bsp-gen-empty" data-testid="creative-result-empty">
-              {labels.resultEmpty}
-            </div>
-          ) : (
+        {/* -------------------------------------------------- the images --- */}
+        <div className="bsp-gs-main" ref={resultsRef} data-testid="creative-result">
+          {results}
+          {open === null ? (
             <>
-              <div
-                /*
-                 * THE RESULT'S OWN FORMAT, ON THE ELEMENT. Not decoration: it
-                 * is what lets a test assert that the picture on screen is the
-                 * shape the customer asked for (AC-28.2).
-                 */
-                className="bsp-gen-frame"
-                data-testid="creative-result-frame"
-                data-format={result.formatKey}
-                data-aspect={resultFormat?.aspect ?? '1:1'}
-                style={{ aspectRatio: (resultFormat?.aspect ?? '1:1').replace(':', ' / ') }}
-              >
-                {result.previewToken ? (
-                  /*
-                   * Owner, 2026-12-02 — A PRESS OPENS IT LARGER. A real button,
-                   * so a keyboard reaches it; the dialog traps focus, closes on
-                   * Escape and gives focus back here.
-                   */
-                  <button
-                    type="button"
-                    className="bsp-gen-open"
-                    aria-label={labels.enlarge}
-                    aria-haspopup="dialog"
-                    onClick={() => setEnlarged(true)}
-                    data-testid="creative-image-open"
-                  >
-                    <AssetMedia
-                      src={`/${locale}/assets/file/${result.previewToken}`}
-                      alt={result.name}
-                      fit="contain"
-                      testId="creative-image"
-                    />
-                  </button>
-                ) : (
-                  /*
-                   * NO GRANT YET IS NOT NOTHING TO SAY (AC-28.3): a generated
-                   * image lands in the library pending its scan, and the screen
-                   * says so rather than drawing an empty frame.
-                   */
-                  <p className="bsp-gen-scanning" data-testid="creative-scanning">
-                    {labels.scanning}
-                  </p>
-                )}
-                {/*
-                  ALWAYS LABELLED. A customer must be able to tell what a model
-                  made from what they made, on the screen as well as in the row.
-                */}
-                <span
-                  className="bsp-pill bsp-p-ai bsp-gen-badge"
-                  data-testid="creative-generated-badge"
-                >
-                  {labels.generatedBadge}
-                </span>
-              </div>
-
-              <div className="bsp-gen-acts">
-                <Link
-                  href={`/${locale}/content/compose?${new URLSearchParams({
-                    mode: 'ai',
-                    asset: result.assetId,
-                  }).toString()}`}
-                  className="bsp-btn bsp-sm bsp-pur"
-                  data-testid="creative-use-in-content"
-                >
-                  {labels.useInContent}
-                </Link>
-                <button
-                  type="button"
-                  className="bsp-btn bsp-sm bsp-sec"
-                  disabled={busy}
-                  /*
-                   * "GENERATE ANOTHER" MEANS ANOTHER OF THIS ONE, so it names
-                   * the RESULT's format rather than the switch's.
-                   */
-                  onClick={() => void generate(result.formatKey)}
-                  data-testid="creative-regenerate"
-                >
-                  {labels.regenerate}
-                </button>
-                <Link
-                  href={`/${locale}/assets?asset=${result.assetId}`}
-                  className="bsp-btn bsp-sm bsp-ghost"
-                  data-testid="creative-open-library"
-                >
-                  {labels.openInLibrary}
-                </Link>
-              </div>
-              <span className="bsp-gen-hint" data-testid="creative-saved">
-                {labels.saved}
-              </span>
-              {/* 4b (D-627) — what was asked for beside what the image holds. */}
-              {result.colourBalance &&
-              result.colourBalanceMeasured &&
-              labels.colourBalanceResult ? (
-                <span className="bsp-gen-hint" data-testid="creative-colour-balance-result">
-                  {labels.colourBalanceResult
-                    .replace('{target}', formatColourBalance(result.colourBalance))
-                    .replace('{measured}', formatColourBalance(result.colourBalanceMeasured))}
-                </span>
+              {older.length > 0 ? (
+                <section className="bsp-gs-run" data-testid="creative-earlier">
+                  <div className="bsp-gs-run-h">
+                    <b>{t('creative.earlier')}</b>
+                  </div>
+                  <div className="bsp-gs-grid" data-old="">
+                    {older.map((shot) => (
+                      <Tile
+                        key={shot.job.id}
+                        locale={locale}
+                        shot={shot}
+                        label={say('creative.openNamed', { name: titleOf(shot.job) })}
+                        testId="creative-earlier-image"
+                        useHref={null}
+                        onOpen={() => setOpen({ from: 'earlier', id: shot.job.id })}
+                      />
+                    ))}
+                  </div>
+                </section>
               ) : null}
-
-              {result.previewToken ? (
-                <Dialog
-                  open={enlarged}
-                  onClose={() => setEnlarged(false)}
-                  title={result.name || labels.result}
-                  closeLabel={labels.close}
-                  testId="creative-lightbox"
-                  wide
-                  footer={
-                    /*
-                     * The same grant the picture is shown with: the file route
-                     * always serves it as a download, and the grant was issued
-                     * under the same permission the library's Download uses.
-                     */
-                    <a
-                      href={`/${locale}/assets/file/${result.previewToken}`}
-                      download
-                      className="bsp-btn bsp-sm bsp-pur"
-                      data-testid="creative-download"
-                    >
-                      {labels.download}
-                    </a>
-                  }
-                >
-                  <img
-                    src={`/${locale}/assets/file/${result.previewToken}`}
-                    alt={result.name}
-                    className="bsp-gen-lightbox"
-                    data-testid="creative-lightbox-image"
-                  />
-                </Dialog>
-              ) : null}
-
-              {/*
-                ADAPTATION IS A SECOND GENERATION, NOT A CROP (D-468 (c)): the
-                product's other sizes of this picture, each its own generation.
-              */}
-              <div className="bsp-gen-adapt">
-                <span className="bsp-lbl">{labels.adapt}</span>
-                <span className="bsp-gen-hint">{labels.adaptHint}</span>
-                <div className="bsp-gen-adapt-row">
-                  {formats
-                    .filter((format) => format.key !== result.formatKey)
-                    .map((format) => (
+              {ideas.length > 0 ? (
+                <section className="bsp-gs-run" data-testid="creative-plan">
+                  <div className="bsp-gs-run-h">
+                    <b>{t('creative.plan.title')}</b>
+                    <span>{t('creative.plan.hint')}</span>
+                  </div>
+                  <div className="bsp-gs-ideas">
+                    {ideas.map((idea) => (
                       <button
-                        key={format.key}
+                        key={idea.key}
                         type="button"
-                        className="bsp-chip bsp-gen-chip"
-                        disabled={busy}
-                        onClick={() => {
-                          // THE TARGET IS PASSED, NOT SET-THEN-READ (see `generate`).
-                          setFormatKey(format.key);
-                          void refreshQuote(format.key, quality);
-                          void generate(format.key);
-                        }}
-                        data-testid={`creative-adapt-${format.key}`}
+                        className="bsp-card bsp-gs-idea"
+                        onClick={() => pick(idea)}
+                        data-testid="creative-plan-idea"
+                        data-kind={idea.contentItemId ? 'post' : 'theme'}
                       >
-                        {format.label}
+                        <b dir="auto">{idea.title}</b>
+                        <small>{idea.when ?? t('creative.plan.theme')}</small>
                       </button>
                     ))}
+                  </div>
+                </section>
+              ) : null}
+              {results === null && older.length === 0 && ideas.length === 0 ? (
+                <div className="bsp-gen-empty" data-testid="creative-result-empty">
+                  {t('creative.resultEmpty')}
                 </div>
-              </div>
+              ) : null}
             </>
-          )}
-        </section>
+          ) : null}
+        </div>
       </div>
+    </div>
+  );
+}
+
+const JOB_FAILURES: Readonly<Record<string, MessageKey>> = {
+  generation_failed: 'creative.job.failed.generation_failed',
+  insufficient_credits: 'creative.job.failed.insufficient_credits',
+  limit_reached: 'creative.job.failed.limit_reached',
+  ai_paused: 'creative.job.failed.ai_paused',
+  busy: 'creative.job.failed.busy',
+  storage_full: 'creative.job.failed.storage_full',
+  not_found: 'creative.job.failed.not_found',
+  access_revoked: 'creative.job.failed.access_revoked',
+  stuck_timeout: 'creative.job.failed.stuck_timeout',
+  image_not_checked: 'creative.job.failed.image_not_checked',
+  price_changed: 'creative.job.failed.price_changed',
+  choice_unavailable: 'creative.job.failed.choice_unavailable',
+};
+
+function Field({
+  id,
+  label,
+  hint,
+  children,
+}: {
+  readonly id: string;
+  readonly label: string;
+  readonly hint?: string;
+  readonly children: ReactNode;
+}) {
+  return (
+    <div className="bsp-gs-f">
+      <label className="bsp-gen-label" htmlFor={id}>
+        {label}
+        {hint ? <small>{hint}</small> : null}
+      </label>
+      {children}
+    </div>
+  );
+}
+
+/** One image of a grid: a press opens it; "use in a post" is on it. */
+function Tile({
+  locale,
+  shot,
+  label,
+  testId,
+  useHref,
+  onOpen,
+}: {
+  readonly locale: string;
+  readonly shot: ImageShot;
+  readonly label: string;
+  readonly testId: string;
+  readonly useHref: string | null;
+  readonly onOpen: () => void;
+}) {
+  const t = useT();
+  return (
+    <div className="bsp-gs-shot" data-format={shot.job.formatKey} data-testid={testId}>
+      {shot.previewToken ? (
+        <AssetMedia
+          src={`/${locale}/assets/file/${shot.previewToken}`}
+          alt={shot.name}
+          fit="cover"
+        />
+      ) : (
+        <p className="bsp-gen-scanning">{t('creative.scanning')}</p>
+      )}
+      <button type="button" aria-label={label} onClick={onOpen} data-testid={`${testId}-open`} />
+      {useHref ? (
+        <Link href={useHref} className="bsp-gs-bar" data-testid={`${testId}-use`}>
+          {t('creative.useInContent')}
+        </Link>
+      ) : null}
     </div>
   );
 }

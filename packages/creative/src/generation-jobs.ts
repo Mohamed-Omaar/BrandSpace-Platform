@@ -6,11 +6,9 @@ import type { AssetActor } from '@brandspace/assets';
 import {
   AppError,
   assertBrandInScope,
-  brandCheckOf,
   colourBalanceApplies,
   colourBalanceOf,
   colourBalanceSchema,
-  measuredColourBalanceOf,
   systemClock,
   IMAGE_BADGE_MAX,
   IMAGE_PRODUCT_MAX,
@@ -31,6 +29,13 @@ import {
   type BrandIdentityInput,
   type CreativeRun,
 } from './studio';
+import {
+  recentCreativeJobs,
+  viewOf,
+  type CreativeJobView,
+  type JobRow,
+  type RecentCreativeJobs,
+} from './job-view';
 
 /**
  * PR 1 (Images, D-597) — AN IMAGE IS A BACKGROUND JOB.
@@ -72,8 +77,6 @@ import {
  * it DONE with the amount; the recovery sweep finishes any still DUE, and the
  * retention purge never deletes a job while it is.
  */
-
-export type CreativeJobStatus = 'QUEUED' | 'RUNNING' | 'SUCCEEDED' | 'FAILED';
 
 /** How many times a job may be claimed before the sweep gives up on it. */
 export const CREATIVE_JOB_MAX_ATTEMPTS = 3;
@@ -123,38 +126,6 @@ export type CreativeJobFinish =
   | { readonly kind: 'not_clean' }
   /** This run no longer holds the job (finished, or claimed by another run). */
   | { readonly kind: 'lost' };
-
-export interface CreativeJobView {
-  readonly id: string;
-  readonly brandId: string;
-  readonly status: CreativeJobStatus;
-  readonly formatKey: string;
-  readonly contentVariantId: string | null;
-  /** PR B — whether the brand's logo is put on the image, and the headline. */
-  readonly addLogo: boolean;
-  readonly headline: string | null;
-  /** 4b (D-627) — the colour balance asked for, and the one measured on the image. */
-  readonly colourBalance: ColourBalance | null;
-  readonly colourBalanceMeasured: ColourBalance | null;
-  readonly assetId: string | null;
-  readonly attached: boolean;
-  readonly failureReason: string | null;
-  readonly creditsChargedMilli: string | null;
-  /** PR 4 (D-635) — what was chosen in Generate; null for an image asked for elsewhere. */
-  readonly mode: ImageMode | null;
-  readonly product: string | null;
-  readonly styleKey: string | null;
-  readonly layoutKey: string | null;
-  readonly badge: string | null;
-  readonly batchId: string | null;
-  /** PR 4 — what was measured on the image, once it is the person's. */
-  readonly brandCheck: BrandCheck | null;
-  /** PR 4 — a failed image's charge: owed back, or given back and how much. */
-  readonly refund: 'due' | 'done' | null;
-  readonly creditsRefundedMilli: string | null;
-  readonly createdAt: string;
-  readonly completedAt: string | null;
-}
 
 /** PR 4 — the photo styles and layouts on offer, from the live `content` settings. */
 export interface OfferedChoices {
@@ -310,79 +281,9 @@ export function creativeChoice(
   };
 }
 
-interface JobRow {
-  readonly id: string;
-  readonly workspaceId: string;
-  readonly brandId: string;
-  readonly requestedByUserId: string | null;
-  readonly idempotencyKey: string;
-  readonly brief: string;
-  readonly formatKey: string;
-  readonly quality: string | null;
-  readonly contentVariantId: string | null;
-  readonly addLogo: boolean;
-  readonly headline: string | null;
-  /** 4b (D-627) — JSON columns, read through `colourBalanceOf`. */
-  readonly colourBalance?: unknown;
-  readonly colourBalanceMeasured?: unknown;
-  readonly status: string;
-  readonly attempts: number;
-  readonly assetId: string | null;
-  readonly creditsChargedMilli: bigint | null;
-  readonly attachedAt: Date | null;
-  readonly failureReason: string | null;
-  readonly mode: string | null;
-  readonly product: string | null;
-  readonly styleKey: string | null;
-  readonly layoutKey: string | null;
-  readonly badge: string | null;
-  readonly batchId: string | null;
-  readonly brandCheck?: unknown;
-  readonly refundState: string | null;
-  readonly creditsRefundedMilli: bigint | null;
-  readonly createdAt: Date;
-  readonly completedAt: Date | null;
-}
-
 function notFound(): AppError {
   // A job, a variant or a brand that is not the caller's reads as a miss.
   return new AppError('NOT_FOUND', 'That item no longer exists.');
-}
-
-export function viewOf(row: JobRow): CreativeJobView {
-  return {
-    id: row.id,
-    brandId: row.brandId,
-    status: row.status as CreativeJobStatus,
-    formatKey: row.formatKey,
-    contentVariantId: row.contentVariantId,
-    addLogo: row.addLogo,
-    headline: row.headline,
-    colourBalance: colourBalanceOf(row.colourBalance ?? null),
-    // Shown only once the image is the person's, like the image itself.
-    colourBalanceMeasured:
-      row.status === 'SUCCEEDED'
-        ? measuredColourBalanceOf(row.colourBalanceMeasured ?? null)
-        : null,
-    // The image is the person's only once the job has SUCCEEDED: a RUNNING job
-    // waiting for the check, or a FAILED one the check refused, names none.
-    assetId: row.status === 'SUCCEEDED' ? row.assetId : null,
-    attached: row.attachedAt !== null,
-    failureReason: row.failureReason,
-    creditsChargedMilli:
-      row.creditsChargedMilli === null ? null : row.creditsChargedMilli.toString(),
-    mode: row.mode as ImageMode | null,
-    product: row.product,
-    styleKey: row.styleKey,
-    layoutKey: row.layoutKey,
-    badge: row.badge,
-    batchId: row.batchId,
-    brandCheck: row.status === 'SUCCEEDED' ? brandCheckOf(row.brandCheck ?? null) : null,
-    refund: row.refundState === 'DUE' ? 'due' : row.refundState === 'DONE' ? 'done' : null,
-    creditsRefundedMilli: row.creditsRefundedMilli?.toString() ?? null,
-    createdAt: row.createdAt.toISOString(),
-    completedAt: row.completedAt?.toISOString() ?? null,
-  };
 }
 
 /** The reason key a run's error stands for. Never the error's own words. */
@@ -584,27 +485,8 @@ export class CreativeGenerationJobs {
   }
 
   /** The caller's recent jobs on one brand (the Creative Studio page, the editor). */
-  async recent(input: {
-    readonly userId: string;
-    readonly brandId: string;
-    readonly contentVariantIds?: readonly string[];
-    readonly unfinishedOnly?: boolean;
-    readonly limit?: number;
-  }): Promise<readonly CreativeJobView[]> {
-    const rows = await this.#db.creativeGenerationJob.findMany({
-      where: {
-        workspaceId: this.#workspaceId,
-        brandId: input.brandId,
-        requestedByUserId: input.userId,
-        ...(input.contentVariantIds
-          ? { contentVariantId: { in: [...input.contentVariantIds] } }
-          : {}),
-        ...(input.unfinishedOnly ? { status: { in: ['QUEUED', 'RUNNING'] } } : {}),
-      },
-      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-      take: Math.min(input.limit ?? 10, 50),
-    });
-    return rows.map(viewOf);
+  async recent(input: RecentCreativeJobs): Promise<readonly CreativeJobView[]> {
+    return recentCreativeJobs(this.#db, this.#workspaceId, input);
   }
 
   /**

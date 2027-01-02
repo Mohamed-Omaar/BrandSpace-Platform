@@ -35,6 +35,10 @@ export interface BrandProfilePatch {
   readonly typography?: BrandTypographySlots;
   readonly primaryLogoAssetId?: string | null;
   readonly secondaryLogoAssetId?: string | null;
+  /** PR 4 (D-635) — the photo styles this brand does not use, by key. */
+  readonly photoStylesOff?: readonly string[];
+  /** PR 4 — the brand's rules for its images, sent with every one. */
+  readonly imageRules?: readonly string[];
 }
 
 export function logoNotUsable(): AppError {
@@ -86,6 +90,8 @@ export async function saveBrandProfile(
       typography: true,
       primaryLogoAssetId: true,
       secondaryLogoAssetId: true,
+      photoStylesOff: true,
+      imageRules: true,
     },
   });
   if (!before) return 'not_found';
@@ -115,6 +121,8 @@ export async function saveBrandProfile(
     ...(patch.secondaryLogoAssetId !== undefined
       ? { secondaryLogoAssetId: patch.secondaryLogoAssetId }
       : {}),
+    ...(patch.photoStylesOff !== undefined ? { photoStylesOff: [...patch.photoStylesOff] } : {}),
+    ...(patch.imageRules !== undefined ? { imageRules: [...patch.imageRules] } : {}),
   };
   await db.brand.update({ where: { id: input.brandId }, data });
 

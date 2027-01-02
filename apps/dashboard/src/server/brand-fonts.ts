@@ -1,4 +1,6 @@
 import 'server-only';
+import { photoStyleChoice, type ImageLayout, type PhotoStyleChoice } from '@brandspace/shared';
+import { contentPolicy } from './content-context';
 import { assetUploadRules } from './upload-rules';
 import type { UploadRules } from '../components/upload-rules';
 import { BrandFontService, type AssetActor, type BrandFontStatus } from '@brandspace/assets';
@@ -189,7 +191,15 @@ export interface LookLogoPending {
 export interface LookData {
   readonly palette: readonly string[];
   readonly logo: { readonly assetId: string; readonly url: string | null } | null;
+  /** PR 4 (D-635) — the logo for dark backgrounds; the image picks the better of the two. */
+  readonly darkLogo: { readonly assetId: string; readonly url: string | null } | null;
   readonly logoPending: LookLogoPending | null;
+  /** Which of the two the last upload was for. */
+  readonly pendingSlot: 'main' | 'dark';
+  /** PR 4 — every offered photo style, without its prompt, and whether the brand uses it. */
+  readonly photoStyles: readonly (PhotoStyleChoice & { readonly on: boolean })[];
+  readonly imageLayouts: readonly ImageLayout[];
+  readonly brandImageRules: readonly string[];
   /** The images that may be the logo: READY, CLEAN, this brand's or shared (D-193). */
   readonly logoOptions: readonly { readonly id: string; readonly name: string }[];
   readonly slots: Readonly<
@@ -221,12 +231,21 @@ export async function lookDataFor(input: {
   readonly pendingLogoId?: string | null;
   /** `?logoReason=`: why the last upload was refused. */
   readonly refusedLogoReason?: string | null;
+  /** `?logoSlot=`: the logo it was for. */
+  readonly logoSlot?: 'main' | 'dark';
 }): Promise<LookData> {
   const actor = assetActorOf(input.session);
   return inAssetLibrary(input.session.workspace.workspaceId, async (services) => {
     const brand = await services.db.brand.findFirst({
       where: { id: input.brandId, deletedAt: null },
-      select: { colorPalette: true, typography: true, primaryLogoAssetId: true },
+      select: {
+        colorPalette: true,
+        typography: true,
+        primaryLogoAssetId: true,
+        secondaryLogoAssetId: true,
+        photoStylesOff: true,
+        imageRules: true,
+      },
     });
     const policy = await services.policy();
     const catalogue = catalogueOf(policy);
@@ -245,14 +264,20 @@ export async function lookDataFor(input: {
     const stored = slotsOf(readStoredTypography(brand?.typography ?? null));
 
     const logoId = brand?.primaryLogoAssetId ?? null;
-    let logoUrl: string | null = null;
-    if (logoId) {
-      logoUrl = await services
-        .download()
-        .then((download) => download.grantFor({ assetId: logoId, actor, disposition: 'inline' }))
-        .then((issued) => `/${input.locale}/assets/file/${issued.grant.token}`)
-        .catch(() => null);
-    }
+    const darkId = brand?.secondaryLogoAssetId ?? null;
+    const urlOf = async (assetId: string | null): Promise<string | null> =>
+      assetId
+        ? services
+            .download()
+            .then((download) => download.grantFor({ assetId, actor, disposition: 'inline' }))
+            .then((issued) => `/${input.locale}/assets/file/${issued.grant.token}`)
+            .catch(() => null)
+        : null;
+    const logoUrl = await urlOf(logoId);
+    const darkUrl = await urlOf(darkId);
+    const pendingSlot = input.logoSlot ?? 'main';
+    const slotId = pendingSlot === 'dark' ? darkId : logoId;
+    const content = await contentPolicy(services.db);
 
     /*
      * Batch 7 PR C (2c) — THE LAST UPLOAD, UNTIL IT IS THE LOGO. The upload
@@ -271,7 +296,7 @@ export async function lookDataFor(input: {
         assetId: null,
         message: t('bb.look.logoRefused').replace('{reason}', reasonText(input.refusedLogoReason)),
       };
-    } else if (input.pendingLogoId && input.pendingLogoId !== logoId) {
+    } else if (input.pendingLogoId && input.pendingLogoId !== slotId) {
       const file = await services.db.asset.findFirst({
         where: {
           id: input.pendingLogoId,
@@ -372,7 +397,15 @@ export async function lookDataFor(input: {
     return {
       palette: paletteFrom(brand?.colorPalette),
       logo: logoId ? { assetId: logoId, url: logoUrl } : null,
+      darkLogo: darkId ? { assetId: darkId, url: darkUrl } : null,
       logoPending,
+      pendingSlot,
+      photoStyles: (content.photoStyles ?? []).map((style) => ({
+        ...photoStyleChoice(style),
+        on: !(brand?.photoStylesOff ?? []).includes(style.key),
+      })),
+      imageLayouts: content.imageLayouts ?? [],
+      brandImageRules: brand?.imageRules ?? [],
       logoOptions: await services.db.asset.findMany({
         where: {
           deletedAt: null,

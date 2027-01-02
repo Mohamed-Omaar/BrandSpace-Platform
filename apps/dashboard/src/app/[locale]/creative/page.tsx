@@ -1,9 +1,13 @@
 import Link from 'next/link';
 import {
   CREDIT_SPENDING_PERMISSION,
+  IMAGE_MODES,
+  brandInScope,
   colourBalanceOf,
   fontFamilyValue,
   maySpendCredits,
+  photoStyleChoice,
+  photoStylesOn,
 } from '@brandspace/shared';
 import {
   Card,
@@ -14,7 +18,7 @@ import {
   typographyTokens,
   SegmentPill,
 } from '@brandspace/ui';
-import { writingFactsInAreas } from '@brandspace/brand-brain';
+import { declaredPillarIdeas, writingFactsInAreas } from '@brandspace/brand-brain';
 // PR B — the catalogue subpath: no image library is loaded by this page.
 import {
   CREATIVE_DO_DONT_AREAS,
@@ -25,6 +29,7 @@ import {
   brandTypography,
 } from '@brandspace/creative/catalogue';
 import '@brandspace/ui/content-studio.css';
+import '@brandspace/ui/studio.css';
 import { inWorkspace, requireWorkspacePage } from '../../../server/customer-context';
 import { NoAccessPage } from '../../../components/no-access-page';
 import { aiAvailableFor } from '../../../server/ai-availability';
@@ -32,9 +37,10 @@ import { brandContextFor, requiredBrand } from '../../../server/brand-context';
 import { brandTypographyFor } from '../../../server/brand-fonts';
 import { translator, type MessageKey } from '../../../i18n/messages';
 import { WorkspaceShell } from '../../../components/workspace-shell';
-import { CreativeStudioView, type CreativeStudioLabels } from './creative-studio-view';
+import { CreativeStudioView, type PlanIdea } from './creative-studio-view';
 import type { ColourBalanceSetup } from './colour-balance-row';
 import { contentPolicy } from '../../../server/content-context';
+import { earlierImages, postsWithoutImage } from '../../../server/generate-context';
 
 import { EmptyAction } from '../../../components/empty-action';
 
@@ -48,11 +54,9 @@ export const dynamic = 'force-dynamic';
  * knowledge — so a studio that picked a brand for the author would produce
  * something that looks like a brand they did not choose.
  *
- * THE SCREEN IS BUILT FROM THE DESIGN SYSTEM, NOT DRAWN (CLAUDE.md §4.2). The
- * approved demo carries a `DesignStudio` shell for a canvas editor, which this
- * is not: this is a brief, a format and a result. So it composes `Card`,
- * `Field` and the existing control tokens, the same way the Brand Profile
- * screen does, and introduces no new visual language.
+ * THE COMPOSITION IS THE APPROVED "Generate" DEMO'S (D-635, an exception to
+ * D-468: UI-FIDELITY-CONTRACT §6.3.92): the modes, styles, size and number on
+ * the left, the images in a grid beside them, in the site's own tokens.
  *
  * `assets.upload` GATES IT, matching the API route exactly, because a
  * generation writes a file into the library. A member who may only read the
@@ -63,6 +67,13 @@ const FORMAT_KEYS: Readonly<Record<string, MessageKey>> = {
   portrait: 'creative.format.portrait',
   story: 'creative.format.story',
   landscape: 'creative.format.landscape',
+};
+/** PR 4 (D-635) — where each shape is used, from the demo's own hints. */
+const FITS_KEYS: Readonly<Record<string, MessageKey>> = {
+  square: 'creative.format.fits.square',
+  portrait: 'creative.format.fits.portrait',
+  story: 'creative.format.fits.story',
+  landscape: 'creative.format.fits.landscape',
 };
 
 export default async function CreativeStudioPage({
@@ -117,7 +128,15 @@ export default async function CreativeStudioPage({
     ? await inWorkspace(workspace.workspaceId, async ({ db }) => {
         const row = await db.brand.findFirst({
           where: { id: brand.id, deletedAt: null },
-          select: { colorPalette: true, typography: true, colourBalance: true },
+          select: {
+            colorPalette: true,
+            typography: true,
+            colourBalance: true,
+            photoStylesOff: true,
+            imageRules: true,
+            primaryLogoAssetId: true,
+            secondaryLogoAssetId: true,
+          },
         });
         const counts = await Promise.all(
           [CREATIVE_KNOWLEDGE_AREAS, CREATIVE_VOICE_AREAS, CREATIVE_DO_DONT_AREAS].map(
@@ -131,6 +150,7 @@ export default async function CreativeStudioPage({
               ).length,
           ),
         );
+        const policy = await contentPolicy(db);
         const notes = counts.reduce((sum, count) => sum + count, 0);
         const strings = (value: unknown): string[] =>
           Array.isArray(value)
@@ -142,7 +162,19 @@ export default async function CreativeStudioPage({
           notes,
           // 4b (D-627) — the brand's own colour balance, and the platform's settings.
           colourBalance: colourBalanceOf(row?.colourBalance ?? null),
-          balancePolicy: (await contentPolicy(db)).colourBalance ?? null,
+          balancePolicy: policy.colourBalance ?? null,
+          // PR 4 (D-635) — the styles this brand uses, without their prompts.
+          styles: photoStylesOn(policy.photoStyles ?? [], row?.photoStylesOff ?? []).map(
+            photoStyleChoice,
+          ),
+          layouts: policy.imageLayouts ?? [],
+          ruleCount: row?.imageRules.length ?? 0,
+          hasLogo: Boolean(row?.primaryLogoAssetId ?? row?.secondaryLogoAssetId),
+          themes: await declaredPillarIdeas(db, {
+            brandId: brand.id,
+            brandScope: workspace.brandScope,
+            maxItems: 6,
+          }),
         };
       })
     : null;
@@ -176,83 +208,36 @@ export default async function CreativeStudioPage({
           presets: identity.balancePolicy.presets,
           platformDefault: identity.balancePolicy.default,
           brandDefault: identity.colourBalance,
+          brandName: brand?.name ?? '',
           mayEdit: workspace.permissionKeys.includes('brand.manage'),
         }
       : null;
 
-  const labels: CreativeStudioLabels = {
-    brief: t('creative.brief'),
-    briefHint: t('creative.briefHint'),
-    briefPlaceholder: t('creative.briefPlaceholder'),
-    format: t('creative.format'),
-    formatHint: t('creative.formatHint'),
-    quality: t('creative.quality'),
-    qualityHint: t('creative.qualityHint'),
-    addLogo: t('editor.media.addLogo'),
-    addLogoHint: t('editor.media.addLogoHint'),
-    headline: t('editor.media.headline'),
-    headlineHint: t('editor.media.headlineHint'),
-    qualityLow: t('creative.qualityLow'),
-    qualityMedium: t('creative.qualityMedium'),
-    qualityHigh: t('creative.qualityHigh'),
-    aiLimitDaily: t('ai.limit.daily'),
-    aiLimitMonthly: t('ai.limit.monthly'),
-    generate: t('creative.generate'),
-    generating: t('creative.generating'),
-    // PR 1 (D-597) — the image is a background job.
-    leaveOk: t('editor.media.leaveOkStudio'),
-    enlarge: t('creative.enlarge'),
-    download: t('assets.action.download'),
-    close: t('common.close'),
-    stillWorking: t('editor.media.generateStale'),
-    jobFailed: {
-      generation_failed: t('creative.job.failed.generation_failed'),
-      insufficient_credits: t('creative.job.failed.insufficient_credits'),
-      limit_reached: t('creative.job.failed.limit_reached'),
-      ai_paused: t('creative.job.failed.ai_paused'),
-      busy: t('creative.job.failed.busy'),
-      storage_full: t('creative.job.failed.storage_full'),
-      not_found: t('creative.job.failed.not_found'),
-      access_revoked: t('creative.job.failed.access_revoked'),
-      stuck_timeout: t('creative.job.failed.stuck_timeout'),
-      image_not_checked: t('creative.job.failed.image_not_checked'),
-    },
-    cost: t('creative.cost'),
-    costUnit: t('creative.costUnit'),
-    result: t('creative.result'),
-    resultEmpty: t('creative.resultEmpty'),
-    saved: t('creative.saved'),
-    openInLibrary: t('creative.openInLibrary'),
-    useInContent: t('creative.useInContent'),
-    regenerate: t('creative.regenerate'),
-    adapt: t('creative.adapt'),
-    adaptHint: t('creative.adaptHint'),
-    noLogoNotice: t('creative.noLogoNotice'),
-    generatedBadge: t('creative.generatedBadge'),
-    scanning: t('creative.scanning'),
-    failed: t('creative.failed'),
-    insufficientCredits: t('creative.insufficientCredits'),
-    aiPaused: t('ai.paused'),
-    usesBrand: brand ? t('creative.usesBrand').replace('{brand}', brand.name) : '',
-    colourBalance: {
-      title: t('creative.balance.title'),
-      hint: t('creative.balance.hint'),
-      presets: t('creative.balance.presets'),
-      custom: t('creative.balance.custom'),
-      recommended: t('creative.balance.recommended'),
-      roles: {
-        main: t('creative.balance.main'),
-        second: t('creative.balance.second'),
-        accent: t('creative.balance.accent'),
-      },
-      preview: t('creative.balance.preview'),
-      save: t('creative.balance.save'),
-      saved: brand ? t('creative.balance.saved').replace('{brand}', brand.name) : '',
-      saveFailed: t('creative.balance.saveFailed'),
-      saveDenied: t('creative.balance.saveDenied'),
-    },
-    colourBalanceResult: t('creative.balance.result'),
-  };
+  /*
+   * PR 4 (D-635) — "FROM YOUR PLAN": real posts on the calendar with no image
+   * yet (soonest first), then the themes of the strategy. Nothing when there
+   * are none; the section is then not drawn.
+   */
+  const inScope = brand !== null && brandInScope(workspace.brandScope, brand.id);
+  const posts =
+    brand && inScope && workspace.permissionKeys.includes('content.read')
+      ? await postsWithoutImage({
+          workspaceId: workspace.workspaceId,
+          brandId: brand.id,
+          locale: messageLocale,
+          limit: 3,
+        })
+      : [];
+  const themes: readonly PlanIdea[] = (identity?.themes ?? []).flatMap((theme) => {
+    const title = inLocale(theme.title, messageLocale);
+    return title ? [{ key: theme.id, title, when: null, contentItemId: null }] : [];
+  });
+  const ideas = [...posts, ...themes].slice(0, 6);
+  const earlier =
+    brand && inScope ? await earlierImages({ session: access.session, brandId: brand.id }) : [];
+  const mode = IMAGE_MODES.find((entry) => entry === single('mode')) ?? 'product';
+  const offered = <T extends { readonly key: string }>(entries: readonly T[], key: string) =>
+    entries.find((entry) => entry.key === single(key))?.key ?? null;
 
   /*
    * WHAT THE IMAGE DRAWS ON — the product's card, opened from the prototype's
@@ -473,9 +458,23 @@ export default async function CreativeStudioPage({
               label: t(FORMAT_KEYS[format.key] ?? 'creative.format.square'),
               size: format.size,
               aspect: format.aspect,
+              fits: t(FITS_KEYS[format.key] ?? 'creative.format.fits.square'),
             }))}
-            labels={labels}
-            initialResult={null}
+            styles={identity?.styles ?? []}
+            layouts={identity?.layouts ?? []}
+            kit={{
+              palette: identity?.palette ?? [],
+              ruleCount: identity?.ruleCount ?? 0,
+              hasLogo: identity?.hasLogo ?? false,
+              editHref: mayProfile ? `/${locale}/brand-brain?brand=${brand.id}&tab=look` : null,
+            }}
+            ideas={ideas}
+            earlier={earlier}
+            start={{
+              mode: (identity?.styles ?? []).length > 0 ? mode : 'words',
+              styleKey: offered(identity?.styles ?? [], 'style'),
+              layoutKey: offered(identity?.layouts ?? [], 'layout'),
+            }}
             identity={identityCard}
             colourBalance={colourBalanceSetup}
           />
@@ -483,4 +482,13 @@ export default async function CreativeStudioPage({
       )}
     </WorkspaceShell>
   );
+}
+
+/** A stored `{ ar, en }` title in this page's language, or the other one. */
+function inLocale(value: unknown, locale: 'ar' | 'en'): string | null {
+  const text = (value ?? {}) as { ar?: unknown; en?: unknown };
+  const found = [text[locale], text.ar, text.en].find(
+    (entry): entry is string => typeof entry === 'string' && entry.trim() !== '',
+  );
+  return found?.trim() ?? null;
 }

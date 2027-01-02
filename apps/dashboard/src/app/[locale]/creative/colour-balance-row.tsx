@@ -50,6 +50,7 @@ export interface ColourBalanceSetup {
   readonly brandDefault: ColourBalance | null;
   /** The platform default from the `content` configuration. */
   readonly platformDefault: ColourBalance;
+  readonly brandName: string;
   /** `brand.manage`: may save the brand's default. */
   readonly mayEdit: boolean;
 }

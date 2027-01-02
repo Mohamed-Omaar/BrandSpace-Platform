@@ -26,6 +26,7 @@ import { currentEnvironment, requireWorkspacePage } from '../../../server/custom
 import { NoAccessPage } from '../../../components/no-access-page';
 import { analyticsEvidence, conflictNote } from '../../../server/learning-review';
 import { brandContextFor, requiredBrand } from '../../../server/brand-context';
+import '@brandspace/ui/studio.css';
 import { lookDataFor } from '../../../server/brand-fonts';
 import { inBrandBrain } from '../../../server/brand-brain-context';
 import { translator, type MessageKey } from '../../../i18n/messages';
@@ -889,6 +890,8 @@ export default async function BrandBrainPage({
         // Batch 7 PR C (2c): the last logo upload, until it is the logo.
         pendingLogoId: typeof query['logo'] === 'string' ? query['logo'] : null,
         refusedLogoReason: typeof query['logoReason'] === 'string' ? query['logoReason'] : null,
+        // PR 4 (D-635): which of the two logos it was for.
+        logoSlot: query['logoSlot'] === 'dark' ? 'dark' : 'main',
       })
     : null;
 
@@ -960,6 +963,8 @@ export default async function BrandBrainPage({
                 data: look,
                 canManage: can('brand.manage'),
                 canUpload: can('assets.upload'),
+                // PR 4 (D-635) — Generate spends credits, so it needs both permissions.
+                canGenerate: maySpendCredits(workspace.permissionKeys, 'assets.upload'),
                 uploadRefusal:
                   typeof query['uploadReason'] === 'string' &&
                   typeof query['uploadFor'] === 'string'

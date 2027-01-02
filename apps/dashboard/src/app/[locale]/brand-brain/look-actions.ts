@@ -6,7 +6,10 @@ import { redirect } from 'next/navigation';
 import { randomUUID } from 'node:crypto';
 import {
   AppError,
+  IMAGE_RULES_MAX,
+  IMAGE_RULE_MAX_LENGTH,
   assertBrandInScope,
+  cleanImageRules,
   createLogger,
   internalErrorFields,
 } from '@brandspace/shared';
@@ -19,6 +22,7 @@ import {
   uploadWithin,
   type CompletedUpload,
 } from '../../../server/asset-upload';
+import { contentPolicy } from '../../../server/content-context';
 import { saveBrandProfile } from '../../../server/brand-profile-save';
 import { assetActorOf, brandFontServiceFrom } from '../../../server/brand-fonts';
 import { paletteFromForm, typographySlotsFromForm } from '../../../server/brand-look';
@@ -117,6 +121,12 @@ export async function saveBrandColoursAction(formData: FormData): Promise<void> 
 const LOGO_WAIT_MS = 6_000;
 const LOGO_POLL_MS = 400;
 
+/** PR 4 (D-635) — the two logos a brand has: its main one, and the one for dark backgrounds. */
+type LogoSlot = 'main' | 'dark';
+const LOGO_COLUMN = { main: 'primaryLogoAssetId', dark: 'secondaryLogoAssetId' } as const;
+const slotOf = (formData: FormData): LogoSlot =>
+  String(formData.get('logoSlot') ?? '') === 'dark' ? 'dark' : 'main';
+
 type LogoOutcome =
   | { readonly state: 'attached' }
   | { readonly state: 'checking' }
@@ -128,6 +138,7 @@ async function settleLogo(
   brandId: string,
   assetId: string,
   waitMs: number,
+  slot: LogoSlot,
 ): Promise<LogoOutcome> {
   const deadline = Date.now() + waitMs;
   for (;;) {
@@ -147,7 +158,7 @@ async function settleLogo(
     if (asset.status === 'READY' && asset.scanStatus === 'CLEAN') {
       if (asset.kind !== 'IMAGE') return { state: 'refused', reason: 'unsupported_type' };
       // `saveBrandProfile` checks it again (decision D) and audits the change.
-      await saveProfile(session, brandId, { primaryLogoAssetId: assetId });
+      await saveProfile(session, brandId, { [LOGO_COLUMN[slot]]: assetId });
       return { state: 'attached' };
     }
     if (
@@ -171,12 +182,18 @@ function logoDestination(
   brandId: string,
   assetId: string,
   outcome: LogoOutcome,
+  slot: LogoSlot,
 ): string {
+  const which: Record<string, string> = slot === 'dark' ? { logoSlot: 'dark' } : {};
   if (outcome.state === 'attached') return lookUrl(locale, brandId, { ok: 'BRAND_LOGO_SAVED' });
   if (outcome.state === 'checking') {
-    return lookUrl(locale, brandId, { ok: 'BRAND_LOGO_PROCESSING', logo: assetId });
+    return lookUrl(locale, brandId, {
+      ok: 'BRAND_LOGO_PROCESSING',
+      logo: assetId,
+      ...which,
+    });
   }
-  return lookUrl(locale, brandId, { logoReason: outcome.reason });
+  return lookUrl(locale, brandId, { logoReason: outcome.reason, ...which });
 }
 
 /**
@@ -201,10 +218,16 @@ export async function uploadBrandLogoAction(formData: FormData): Promise<void> {
       brandId,
       folderId: null,
     });
-    const outcome = await settleLogo(session, brandId, uploaded.assetId, LOGO_WAIT_MS);
-    destination = logoDestination(locale, brandId, uploaded.assetId, outcome);
+    const slot = slotOf(formData);
+    const outcome = await settleLogo(session, brandId, uploaded.assetId, LOGO_WAIT_MS, slot);
+    destination = logoDestination(locale, brandId, uploaded.assetId, outcome, slot);
   } catch (error: unknown) {
-    destination = failure(locale, brandId, error, 'upload-logo');
+    destination = failure(
+      locale,
+      brandId,
+      error,
+      slotOf(formData) === 'dark' ? 'upload-logo-dark' : 'upload-logo',
+    );
   }
   revalidatePath(`/${locale}/brand-brain`);
   redirect(destination);
@@ -222,7 +245,8 @@ export async function attachBrandLogoAction(formData: FormData): Promise<void> {
       locale,
       brandId,
       assetId,
-      await settleLogo(session, brandId, assetId, 0),
+      await settleLogo(session, brandId, assetId, 0, slotOf(formData)),
+      slotOf(formData),
     );
   } catch (error: unknown) {
     destination = failure(locale, brandId, error, 'attach-logo');
@@ -238,8 +262,9 @@ export async function chooseBrandLogoAction(formData: FormData): Promise<void> {
   let destination: string;
   try {
     const { session } = await begin(formData);
-    const assetId = String(formData.get('primaryLogoAssetId') ?? '').trim();
-    await saveProfile(session, brandId, { primaryLogoAssetId: assetId === '' ? null : assetId });
+    const column = LOGO_COLUMN[slotOf(formData)];
+    const assetId = String(formData.get(column) ?? '').trim();
+    await saveProfile(session, brandId, { [column]: assetId === '' ? null : assetId });
     destination = lookUrl(locale, brandId, { ok: 'BRAND_LOGO_SAVED' });
   } catch (error: unknown) {
     destination = failure(locale, brandId, error, 'choose-logo');
@@ -413,6 +438,85 @@ export async function removeBrandFontAction(formData: FormData): Promise<void> {
     destination = lookUrl(locale, brandId, { ok: 'BRAND_FONT_REMOVED' });
   } catch (error: unknown) {
     destination = failure(locale, brandId, error, 'remove-font');
+  }
+  revalidatePath(`/${locale}/brand-brain`);
+  redirect(destination);
+}
+
+/**
+ * PR 4 (D-635) — ONE PHOTO STYLE ON OR OFF. The list is the platform's (the
+ * `content` settings); the brand keeps only the ones it does not use, so a new
+ * style starts on. At least one stays on: Generate needs one.
+ */
+export async function setBrandPhotoStyleAction(formData: FormData): Promise<void> {
+  const key = String(formData.get('styleKey') ?? '');
+  const on = String(formData.get('on') ?? '') === '1';
+  await changeKit(formData, 'photo-style', 'BRAND_STYLES_SAVED', (brand, content) => {
+    const offered = (content.photoStyles ?? []).map((style) => style.key);
+    if (!offered.includes(key)) throw new AppError('NOT_FOUND', 'That style is not offered.');
+    const off = on
+      ? brand.photoStylesOff.filter((entry) => entry !== key)
+      : [...new Set([...brand.photoStylesOff, key])];
+    if (offered.every((entry) => off.includes(entry))) {
+      throw new AppError('CONFLICT', 'At least one photo style stays on.');
+    }
+    return { photoStylesOff: off };
+  });
+}
+
+/** PR 4 — add one image rule, or take one away. Sent with every image, in order. */
+export async function addBrandImageRuleAction(formData: FormData): Promise<void> {
+  const rule = String(formData.get('rule') ?? '');
+  await changeKit(formData, 'image-rule', 'BRAND_RULES_SAVED', (brand) => {
+    const rules = cleanImageRules([...brand.imageRules, rule]);
+    if (
+      rules.length > IMAGE_RULES_MAX ||
+      rules.some((r) => [...r].length > IMAGE_RULE_MAX_LENGTH)
+    ) {
+      throw new AppError('VALIDATION_FAILED', 'Too many image rules, or one is too long.');
+    }
+    return { imageRules: rules };
+  });
+}
+
+export async function removeBrandImageRuleAction(formData: FormData): Promise<void> {
+  const rule = String(formData.get('rule') ?? '');
+  await changeKit(formData, 'image-rule', 'BRAND_RULES_SAVED', (brand) => ({
+    imageRules: brand.imageRules.filter((entry) => entry !== rule),
+  }));
+}
+
+/** Read the kit and write the change in one transaction, through the one profile save. */
+async function changeKit(
+  formData: FormData,
+  action: string,
+  ok: string,
+  change: (
+    brand: { readonly photoStylesOff: readonly string[]; readonly imageRules: readonly string[] },
+    content: Awaited<ReturnType<typeof contentPolicy>>,
+  ) => Parameters<typeof saveBrandProfile>[1]['patch'],
+): Promise<void> {
+  const locale = String(formData.get('locale') ?? 'en');
+  const brandId = String(formData.get('brandId') ?? '');
+  let destination: string;
+  try {
+    const { session } = await begin(formData);
+    await inAssetLibrary(session.workspace.workspaceId, async ({ db }) => {
+      const brand = await db.brand.findFirst({
+        where: { id: brandId, deletedAt: null },
+        select: { photoStylesOff: true, imageRules: true },
+      });
+      if (!brand) throw new AppError('NOT_FOUND', 'Brand not found.');
+      await saveBrandProfile(db, {
+        workspaceId: session.workspace.workspaceId,
+        actorUserId: session.customer.userId,
+        brandId,
+        patch: change(brand, await contentPolicy(db)),
+      });
+    });
+    destination = lookUrl(locale, brandId, { ok });
+  } catch (error: unknown) {
+    destination = failure(locale, brandId, error, action);
   }
   revalidatePath(`/${locale}/brand-brain`);
   redirect(destination);
