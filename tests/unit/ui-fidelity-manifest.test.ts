@@ -371,6 +371,8 @@ describe('the Brand Brain stylesheet is a transcription of the snapshot', () => 
  * which supersedes `brand-brain-native.js` for this route. The constants are
  * quoted from the prototype, so the pair still cannot drift; the composition
  * rule keeps its negative half (no surface, no filled centre, no brand name).
+ * Since D-633 the page draws the prototype's SMALL orb, so its small-kind
+ * constants are the ones held.
  */
 describe('the orb component is a transcription of the prototype (D-468)', () => {
   const snapshot = readFileSync(
@@ -390,27 +392,16 @@ describe('the orb component is a transcription of the prototype (D-468)', () => 
   const CONSTANTS: ReadonlyArray<readonly [string, string, string]> = [
     ['orb scale', 'const S = 1.3', 'const S = 1.3'],
     ['rotation rate', '0.000055', '0.000055'],
-    ['busy rotation rate', '0.00032', '0.00032'],
-    ['orbit rate', 't * 0.000012', 't * 0.000012'],
     ['perspective', '700 / (700 + fz)', '700 / (700 + fz)'],
-    ['node radius', 'Math.min(W, H) * 0.41 * S * 0.72', 'Math.min(w, h) * 0.41 * S * 0.72'],
-    ['node ellipse', 'Math.cos(a) * R * 1.12', 'Math.cos(a) * R * 1.12'],
-    ['node ellipse height', 'Math.sin(a) * R * 0.86', 'Math.sin(a) * R * 0.86'],
-    ['pointer repulsion', 'dist < 90', 'dist < 90'],
     ['neighbour window', 'Math.min(i + 24, pr.length)', 'Math.min(i + 24, pr.length)'],
     ['energy decay', 'p.e *= 0.965', 'p.e *= 0.965'],
-    ['particle counts', 'sphere(small ? 60 : 170', 'sphere(small ? 60 : 170'],
-    ['inner particle counts', 'sphere(small ? 24 : 72', 'sphere(small ? 24 : 72'],
+    ['particle counts', 'sphere(small ? 60 : 170', 'sphere(60,'],
+    ['inner particle counts', 'sphere(small ? 24 : 72', 'sphere(24,'],
   ];
 
   it.each(CONSTANTS)('keeps the prototype’s %s', (_name, inPrototype, inPort) => {
     expect(make).toContain(inPrototype);
     expect(orb).toContain(inPort);
-  });
-
-  it('keeps the prototype’s six orbit angles, in its order', () => {
-    expect(make).toContain('[3.55, 5.42, 0.3, 2.83, 1.62, 4.7]');
-    expect(orb.replace(/\s+/g, '')).toContain('[3.55,5.42,0.3,2.83,1.62,4.7]');
   });
 
   it('colours the particles with tokens carrying the prototype’s exact values', () => {
@@ -423,11 +414,10 @@ describe('the orb component is a transcription of the prototype (D-468)', () => 
     expect(brandBrainTokens.orbFlare).toBe('#ffffff');
   });
 
-  it('draws the prototype’s composition and nothing else', () => {
-    // Positive: the stage, its canvas, the 96px centre and the six nodes.
-    for (const className of ['bsp-bb-stage', 'bsp-bb-canvas', 'bsp-bb-centre', 'bsp-bb-node']) {
-      expect(orb, `the stage no longer renders .${className}`).toContain(className);
-    }
+  it('draws the prototype’s small orb and nothing else', () => {
+    // D-633 — the small orb alone: the six area dots left with the old hero.
+    expect(orb).toContain('bsp-bb-orb');
+    expect(orb).not.toContain('bsp-bb-node');
     /*
      * Negative: what the Phase 5A orb did that no reference does — a container
      * surface behind the stage, a filled centre, a card-shaped node, the

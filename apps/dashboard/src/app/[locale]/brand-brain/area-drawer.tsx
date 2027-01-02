@@ -35,7 +35,7 @@ export interface DrawerPrefill {
 }
 
 /**
- * ONE KNOWLEDGE AREA, IN PLACE OF THE GRID — the prototype's inline area view
+ * ONE KNOWLEDGE AREA, IN PLACE OF THE ROWS ("Details and history", D-633) — the prototype's inline area view
  * (`Main.dc.html` lines 817–866, D-468). It was a drawer over the page; the
  * prototype opens an area where the cards were, with "← All areas" above it.
  *
@@ -47,8 +47,8 @@ export interface DrawerPrefill {
  *     posts used it, and Edit (a new version, with its end date) and Archive.
  *     Then the add form: with review rights a fact is approved now; with edit
  *     alone it is SENT FOR REVIEW (D7). Then an upload into this area.
- *   - WAITING FOR YOUR REVIEW: this area's candidates, each opening the one
- *     review card (D4) — there is still one queue.
+ *   - WAITING FOR YOUR REVIEW: this area's candidates, each opening the
+ *     queue (D4) — there is still one queue.
  *
  * Focus moves to "← All areas" when the area opens, and back to the page when
  * it closes, so a keyboard user is never stranded. EVERY CONTROL IS REAL OR
@@ -80,7 +80,7 @@ export function AreaDrawer({
   permissions: BrandBrainPermissions;
   onClose: () => void;
   onAskAbout: (area: string) => void;
-  /** D4 — open the one review card at this area's first candidate. */
+  /** D4 — the queue, at this area's first candidate. */
   onReview: (area: string) => void;
   /**
    * PR B (D-594) — what the retired chat's Add and Edit modes received: the
@@ -550,8 +550,7 @@ export function AreaDrawer({
                     <>
                       {' · '}
                       <span className={CONFIDENCE_PILL[candidate.confidenceLevel]}>
-                        {candidate.confidenceLabel} ·{' '}
-                        <span className="bsp-ltr">{candidate.confidencePercent}%</span>
+                        {candidate.confidenceLabel}
                       </span>
                     </>
                   )}

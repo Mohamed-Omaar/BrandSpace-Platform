@@ -6,12 +6,11 @@ import { sourceUploadRules } from '../../../server/upload-rules';
 import { maySpendCredits, systemClock } from '@brandspace/shared';
 import {
   BRAND_MEMORY_LAYERS,
-  ORB_AREAS,
-  ORB_SLOTS,
   areaDefinition,
   confidenceExplanation,
   confidenceLabel,
   isExpired,
+  isFiledRule,
   isoDateOf,
   localizedFrom,
   mayOverwrite,
@@ -39,7 +38,6 @@ import {
   type AreaCardData,
   type BrandBrainTab,
   type CandidateData,
-  type OrbNode,
   type SourceData,
   type VoiceData,
 } from './brand-brain-view';
@@ -56,6 +54,20 @@ import { SubmitButton } from '../../../components/pending-submit';
 
 export const dynamic = 'force-dynamic';
 
+/** D-633 — the order "Next up" asks its missing questions in, by area. */
+const ASK_ORDER: readonly string[] = [
+  'OFFERS',
+  'DO_DONT',
+  'IDENTITY',
+  'AUDIENCE',
+  'TONE_OF_VOICE',
+  'PROOF_POINTS',
+  'STRATEGY',
+  'LEARNINGS',
+  'GLOSSARY',
+  'COMPETITORS',
+];
+
 /**
  * Brand Brain — the customer screen.
  *
@@ -67,7 +79,7 @@ export const dynamic = 'force-dynamic';
  *
  * The page is a SERVER component: it reads under RLS inside the workspace
  * context and hands the client only what the screen renders. The interactive
- * parts — the orb, the drawer, the chat — are the client island below it.
+ * parts — the queue, the fact rows, the Voice tab — are the client island below it.
  */
 export default async function BrandBrainPage({
   params,
@@ -242,6 +254,7 @@ export default async function BrandBrainPage({
     confident,
     duplicates,
     usedInPosts,
+    waitingKeys,
   } = await inBrandBrain(workspace.workspaceId, async ({ knowledge, db, policy }) => {
     /*
      * Q19 — COMPLETENESS IS KEY QUESTIONS PER AREA, answered by usable facts
@@ -376,6 +389,20 @@ export default async function BrandBrainPage({
        * at any version. A count only; no post is named.
        */
       usedInPosts: await usedInPostsCounts(db, { brandId: brand.id }),
+      /*
+       * D-633 — the keys already waiting for review. A question whose answer
+       * was sent is not asked again while it waits, for the member who sent it
+       * as much as for the reviewer. Keys only: no words are read here.
+       */
+      waitingKeys: new Set(
+        (
+          await db.brandKnowledgeCandidate.findMany({
+            where: { brandId: brand.id, status: 'PENDING' },
+            select: { area: true, itemKey: true },
+            take: 400,
+          })
+        ).map((entry) => `${entry.area}:${entry.itemKey}`),
+      ),
     };
   });
 
@@ -484,6 +511,8 @@ export default async function BrandBrainPage({
         memoryDepth: BRAND_MEMORY_LAYERS.length,
         version: item.version,
         stale: item.status === 'STALE',
+        // D-633 — the plain rows show the newest facts first.
+        updatedAt: item.updatedAt.getTime(),
         /*
          * D6 — the fact's last valid day (a workspace-local date), and whether
          * that day has passed in the workspace's time zone. Separate from
@@ -497,32 +526,6 @@ export default async function BrandBrainPage({
         usedInPosts: usedInPosts.get(item.id) ?? 0,
       })),
     };
-  });
-
-  /*
-   * The orb's six nodes. The demo shows six dots and eight cards; the product
-   * shows the same six dots and all ten of its areas below the hero (D-87), and
-   * each dot carries the workspace's own count rather than the demo's "12 facts".
-   */
-  const byArea = new Map(areaCards.map((card) => [card.area, card]));
-  const orbNodes: OrbNode[] = ORB_AREAS.flatMap((area) => {
-    const card = byArea.get(area);
-    if (!card) return [];
-    return [
-      {
-        area,
-        slot: ORB_SLOTS[area as keyof typeof ORB_SLOTS],
-        label: card.label,
-        // The prototype's node line is the area's own "n of m" (`a.sub`).
-        detail:
-          card.total > 0
-            ? t('bb.keyQuestionsOf')
-                .replace('{answered}', String(card.answered))
-                .replace('{total}', String(card.total))
-            : `${card.activeItems} ${t('bb.itemsCount')}`,
-        done: card.status === 'COMPLETE',
-      },
-    ];
   });
 
   const itemTitles = new Map(
@@ -590,7 +593,6 @@ export default async function BrandBrainPage({
       itemKey: candidate.itemKey,
       title: pick(title, locale),
       body: pick(body, locale),
-      confidencePercent: Math.round(candidate.confidenceMilli / 10),
       // D4 — High / Medium / Low from the CONFIGURED thresholds, and why.
       confidenceLabel: t(`bb.confidence.${label}` as MessageKey),
       confidenceLevel: label,
@@ -603,11 +605,15 @@ export default async function BrandBrainPage({
       replaced: replaced
         ? {
             area: replaced.area,
+            itemId: replaced.id,
             title: pick(localizedFrom(replaced.title), locale),
             body: pick(localizedFrom(replaced.body), locale),
           }
         : null,
       acceptAllowed,
+      // D-633 — a rule that does not say its side: the reviewer picks it.
+      needsSide:
+        candidate.area === 'DO_DONT' && !isFiledRule(replaced?.itemKey ?? candidate.itemKey),
       evidence: fromAnalytics || fromMember ? [] : evidenceLabels(candidate.evidence),
       replacesExisting: candidate.targetItemId !== null,
       source: fromAnalytics ? 'ANALYTICS' : fromMember ? 'MEMBER' : 'DOCUMENT',
@@ -736,25 +742,35 @@ export default async function BrandBrainPage({
     pending: memory === 'LEARNING' ? pendingLearnings : 0,
   }));
   /*
-   * Q19 — "WHAT'S MISSING": the first unanswered key questions, from the ONE
-   * completeness calculation. Clicking one opens its area with the question as
-   * the add form's placeholder and its key already set.
+   * Q19 — THE MISSING ANSWERS of "Next up" (D-633): every unanswered key
+   * question, from the ONE completeness calculation, in the order that helps a
+   * new brand's first posts most. A question whose fact has EXPIRED is not
+   * asked beside it (the queue asks whether that fact is still true), nor one
+   * whose answer is waiting for review.
    */
   const cardLabel = new Map(areaCards.map((card) => [card.area, card.label]));
-  // The prototype's one row of four (review of #67).
-  const missing = completion.missing.slice(0, 4).map((entry) => ({
-    area: entry.area,
-    areaLabel: cardLabel.get(entry.area) ?? entry.area,
-    itemKey: entry.question.itemKey,
-    prompt: pick(entry.question.prompt, locale),
-    // Fix PR 2c — the configured short wording for the chip, or the question.
-    chip: entry.question.short
-      ? pick(entry.question.short, locale)
-      : pick(entry.question.prompt, locale),
-  }));
+  const expiredKeys = new Set(
+    areaCards.flatMap((card) =>
+      card.items.filter((item) => item.expired).map((item) => `${card.area}:${item.itemKey}`),
+    ),
+  );
+  const missing = completion.missing
+    .filter((entry) => {
+      const key = `${entry.area}:${entry.question.itemKey}`;
+      return !expiredKeys.has(key) && !waitingKeys.has(key);
+    })
+    .map((entry) => ({
+      area: entry.area,
+      areaLabel: cardLabel.get(entry.area) ?? entry.area,
+      itemKey: entry.question.itemKey,
+      prompt: pick(entry.question.prompt, locale),
+      // Fix PR 2c — the configured short wording for the chip, or the question.
+      chip: pick(entry.question.short ?? entry.question.prompt, locale),
+    }))
+    .sort((a, b) => ASK_ORDER.indexOf(a.area) - ASK_ORDER.indexOf(b.area));
 
   /*
-   * C4 + decision 2.b — THE VOICE CARD, from the one voice store: the
+   * C4 + decision 2.b — THE VOICE TAB, from the one voice store: the
    * TONE_OF_VOICE area. Voice words are the fact `voice.words`; the other
    * TONE_OF_VOICE facts are tone facts; DO_DONT facts are Do (`do.*`) or Don't
    * (`dont.*`) rules, and an older rule with neither prefix is listed as
@@ -848,7 +864,7 @@ export default async function BrandBrainPage({
 
   // PR B — a hand-over opens Knowledge; the retired `?tab=chat` lands there too.
   const requestedTab = drawerStart ? '' : typeof query['tab'] === 'string' ? query['tab'] : '';
-  const initialTab: BrandBrainTab = (['knowledge', 'look', 'sources'] as const).includes(
+  const initialTab: BrandBrainTab = (['knowledge', 'voice', 'look', 'sources'] as const).includes(
     requestedTab as BrandBrainTab,
   )
     ? (requestedTab as BrandBrainTab)
@@ -933,6 +949,7 @@ export default async function BrandBrainPage({
         notes={typeof query['thread'] === 'string' ? null : brandNotes}
         locale={locale}
         brandId={brand.id}
+        brandName={brand.name}
         understanding={understanding}
         layers={layers}
         missing={missing}
@@ -962,21 +979,28 @@ export default async function BrandBrainPage({
         initialFocus={initialFocus}
         initialArea={initialArea}
         focusCandidateId={typeof query['candidate'] === 'string' ? query['candidate'] : null}
-        // The review card posts and comes back here: it stays open on the way back.
-        reviewOpen={status === 'CANDIDATE_ACCEPTED' || status === 'CANDIDATE_REJECTED'}
-        confident={confident.map((entry) => ({
-          id: entry.id,
-          title: pick(entry.title, locale) || entry.itemKey,
-          areaLabel: cardLabel.get(entry.area) ?? entry.area,
-          confidencePercent: Math.round(entry.confidenceMilli / 10),
-        }))}
+        // D-633 — the queue's own forms bring its filter back with them.
+        initialQueue={
+          (['review', 'missing'] as const).find((entry) => entry === query['queue']) ?? 'all'
+        }
+        today={isoDateOf(asOf)}
+        // A rule with no side is a choice, so it is never one of the confident ones.
+        confident={confident
+          .filter((entry) => entry.area !== 'DO_DONT' || isFiledRule(entry.itemKey))
+          .map((entry) => ({
+            id: entry.id,
+            title: pick(entry.title, locale) || entry.itemKey,
+            areaLabel: cardLabel.get(entry.area) ?? entry.area,
+            confidenceLabel: t(
+              `bb.confidence.${confidenceLabel(entry.confidenceMilli, policy.review)}` as MessageKey,
+            ),
+          }))}
         copilotHref={can('copilot.use') && aiChat ? copilotHref(locale, 'brand_brain') : null}
         profileHref={can('brand.read') ? `/${locale}/settings/brand?brand=${brand.id}` : null}
         answered={completion.areas.reduce((sum, area) => sum + area.answered, 0)}
         totalQuestions={completion.areas.reduce((sum, area) => sum + area.total, 0)}
         totalActiveItems={completion.totalUsableItems}
         sourceCount={sourceCount}
-        orbNodes={orbNodes}
         areas={areaCards}
         candidates={candidateData}
         sources={sourceData}

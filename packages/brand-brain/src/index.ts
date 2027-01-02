@@ -88,7 +88,7 @@ export {
   versionNotFound,
 } from './errors';
 
-export { BrandKnowledgeService, localizedFrom } from './knowledge';
+export { BrandKnowledgeService, isFiledRule, localizedFrom } from './knowledge';
 export type {
   BrandKnowledgeCandidateSummary,
   BulkSkipReason,

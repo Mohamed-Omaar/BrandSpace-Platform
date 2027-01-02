@@ -19,6 +19,7 @@ import {
   type IsolationFixtures,
   OPEN_CHANNEL_GATE,
 } from './fixtures';
+import { localDaysAhead } from './helpers/days-ahead';
 
 /**
  * The Approvals workflow against a real PostgreSQL — Phase 5B-3, and the
@@ -907,7 +908,7 @@ describe('AC-14.6 — the calendar gate, now backed by a workflow (D-120 closed)
     });
   }
 
-  const futureLocalTime = `${new Date().getUTCFullYear() + 1}-06-15T09:00`;
+  const futureLocalTime = localDaysAhead(180, '09:00');
 
   it('with the brand gate ON, an unapproved item cannot be scheduled', async () => {
     await inA(({ approvals }) =>

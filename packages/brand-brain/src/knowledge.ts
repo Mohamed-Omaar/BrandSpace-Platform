@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import {
   writeAuditEvent,
   type BrandKnowledgeArea,
@@ -16,7 +17,7 @@ import {
 import { areaDefinition } from './areas';
 import { normalizedFact } from './extraction';
 import { mayOverwrite } from './precedence';
-import { isExpired } from './validity';
+import { isExpired, workspaceKnowledgeAsOf } from './validity';
 import { indexVector, score, tokenize } from './retrieval';
 import {
   alreadyReviewed,
@@ -107,6 +108,11 @@ export function localizedFrom(value: Prisma.JsonValue | null): LocalizedText {
   return { en, ar };
 }
 
+/** Whether a DO_DONT key says which side it is on (`do.` or `dont.`, decision 2.b). */
+export function isFiledRule(itemKey: string): boolean {
+  return itemKey.startsWith('do.') || itemKey.startsWith('dont.');
+}
+
 export class BrandKnowledgeService {
   private readonly db: Db;
   private readonly workspaceId: string;
@@ -154,6 +160,37 @@ export class BrandKnowledgeService {
     const definition = areaDefinition(input.area);
     const now = this.now();
 
+    /*
+     * D-633 — A KEY IS TAKEN ONCE, FOR GOOD: (brand, area, key) is unique over
+     * archived rows too. Answering a key question whose fact was archived, or
+     * has expired, therefore writes the next VERSION of that fact rather than
+     * failing on the index. A fact in use is left to that index: adding over
+     * it is refused, and changing it is an edit.
+     */
+    const earlier = await this.db.brandKnowledgeItem.findFirst({
+      where: { brandId: input.brandId, area: input.area, itemKey: input.itemKey },
+    });
+    if (
+      earlier &&
+      (earlier.status === 'ARCHIVED' ||
+        isExpired(earlier.validUntil, await workspaceKnowledgeAsOf(this.db, this.clock)))
+    ) {
+      const incomingOrigin = input.origin ?? 'HUMAN';
+      if (earlier.status === 'ARCHIVED') {
+        await this.takeBackArchived(earlier.id, incomingOrigin, input.actor);
+      }
+      return this.updateItem({
+        itemId: earlier.id,
+        title: input.title,
+        body: input.body,
+        actor: input.actor,
+        policy: input.policy,
+        incomingOrigin,
+        changeKind: earlier.status === 'ARCHIVED' ? 'restored' : 'edited',
+        validUntil: input.validUntil ?? null,
+      });
+    }
+
     const item = await this.db.brandKnowledgeItem.create({
       data: {
         workspaceId: this.workspaceId,
@@ -198,6 +235,32 @@ export class BrandKnowledgeService {
     });
 
     return item;
+  }
+
+  /**
+   * D-633 — bring an ARCHIVED row back so a new version can be written on it.
+   * Nothing the brand uses is replaced: an archived fact is no longer
+   * knowledge, so it holds no precedence over what is being written now, and
+   * its old versions stay readable. Both callers write that version in the
+   * same transaction, straight after.
+   */
+  private async takeBackArchived(
+    itemId: string,
+    origin: BrandKnowledgeOrigin,
+    actor: KnowledgeActor,
+  ): Promise<void> {
+    await this.db.brandKnowledgeItem.updateMany({
+      where: { id: itemId, status: 'ARCHIVED' },
+      data: {
+        status: 'ACTIVE',
+        archivedAt: null,
+        supersededByItemId: null,
+        origin,
+        createdByUserId: actor.userId,
+        sourceDocumentId: null,
+        validUntil: null,
+      },
+    });
   }
 
   /**
@@ -924,6 +987,12 @@ export class BrandKnowledgeService {
      * whatever the screen — see below.
      */
     acceptedInSetup?: boolean;
+    /**
+     * D-633 — for a rule (DO_DONT) that says neither: the reviewer files it
+     * under "we do" or "we don't". A rule already filed keeps its side, and
+     * any other area ignores this.
+     */
+    fileAs?: 'do' | 'dont' | undefined;
   }): Promise<{ readonly itemId: string | null; readonly version: number | null }> {
     // D-132, as above.
     const candidate = await this.db.brandKnowledgeCandidate.findFirst({
@@ -1046,7 +1115,21 @@ export class BrandKnowledgeService {
           },
         });
 
+    const side =
+      candidate.area === 'DO_DONT' && !isFiledRule((existing ?? candidate).itemKey)
+        ? input.fileAs
+        : undefined;
+    const itemKey = side
+      ? await this.ruleKey(candidate.brandId, side, (existing ?? candidate).itemKey)
+      : (existing ?? candidate).itemKey;
+
     if (existing) {
+      if (existing.status === 'ARCHIVED') {
+        await this.takeBackArchived(existing.id, acceptedOrigin, input.actor);
+      }
+      if (itemKey !== existing.itemKey) {
+        await this.db.brandKnowledgeItem.update({ where: { id: existing.id }, data: { itemKey } });
+      }
       const updated = await this.updateItem({
         itemId: existing.id,
         title,
@@ -1068,7 +1151,7 @@ export class BrandKnowledgeService {
           memory: definition.memory,
           origin: acceptedOrigin,
           status: 'ACTIVE',
-          itemKey: candidate.itemKey,
+          itemKey,
           title: toJson(title),
           body: toJson(body),
           createdByUserId: input.actor.userId,
@@ -1122,7 +1205,7 @@ export class BrandKnowledgeService {
       brandId: candidate.brandId,
       after: {
         area: candidate.area,
-        itemKey: candidate.itemKey,
+        itemKey,
         edited: input.decision === 'accept_edited',
         origin: acceptedOrigin,
         resultingItemId: itemId,
@@ -1131,6 +1214,20 @@ export class BrandKnowledgeService {
     });
 
     return { itemId, version };
+  }
+
+  /**
+   * D-633 — a rule's key once it is filed: `do.` or `dont.` and the words it
+   * was read under, so it stays recognisable; a short random suffix where that
+   * key is already another rule's.
+   */
+  private async ruleKey(brandId: string, side: 'do' | 'dont', from: string): Promise<string> {
+    const key = `${side}.${from.replace(/^do-dont\./, '')}`.slice(0, 110);
+    const taken = await this.db.brandKnowledgeItem.findFirst({
+      where: { brandId, area: 'DO_DONT', itemKey: key },
+      select: { id: true },
+    });
+    return taken ? `${side}.${randomUUID().slice(0, 8)}` : key;
   }
 
   /**

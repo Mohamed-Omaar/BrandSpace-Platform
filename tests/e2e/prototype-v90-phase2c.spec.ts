@@ -246,12 +246,9 @@ async function seedCandidates(
   });
 }
 
-/** "Review one by one" — a client toggle, pressed until the review card is there. */
+/** The queue shows the facts to review first (D-633): nothing to open. */
 async function openReview(page: Page): Promise<void> {
-  await expect(async () => {
-    await page.getByTestId('review-one-by-one').click();
-    await expect(page.getByTestId('intel-card')).toBeVisible({ timeout: 1_000 });
-  }).toPass({ timeout: 20_000 });
+  await expect(page.getByTestId('intel-card')).toBeVisible();
 }
 
 async function openBrandBrain(page: Page, locale = 'en', tab?: string): Promise<void> {
@@ -261,7 +258,7 @@ async function openBrandBrain(page: Page, locale = 'en', tab?: string): Promise<
 
 test.describe('Item 2 · D1 tabs', () => {
   for (const locale of ['en', 'ar'] as const) {
-    test(`three tabs (PR B: no chat tab), keyboard-operable, addressable — ${locale}`, async ({
+    test(`Knowledge, Voice and Brand kit (D-633), keyboard-operable, addressable — ${locale}`, async ({
       page,
       isMobile,
     }) => {
@@ -280,20 +277,20 @@ test.describe('Item 2 · D1 tabs', () => {
       // Arrow keys move along the list in reading order (right-to-left in Arabic).
       await page.getByTestId('tab-knowledge').focus();
       await page.keyboard.press(locale === 'ar' ? 'ArrowLeft' : 'ArrowRight');
-      await expect(page.getByTestId('tab-look')).toHaveAttribute('aria-selected', 'true');
+      await expect(page.getByTestId('tab-voice')).toHaveAttribute('aria-selected', 'true');
       await expect(page.getByTestId('voice-card')).toBeVisible();
-      await expect(page).toHaveURL(/tab=look/);
+      await expect(page).toHaveURL(/tab=voice/);
 
       await page.getByTestId('tab-sources').click();
       await expect(page.getByTestId('sources-card')).toBeVisible();
 
       // PR B (D-594) — "Talk with the brand" is retired: asking is the
-      // Copilot's, so the three tabs are Knowledge, Look & voice and Sources.
+      // Copilot's. Sources is a button beside the tabs (D-633).
       await expect(page.getByTestId('tab-chat')).toHaveCount(0);
 
       // The address survives a reload.
       await openBrandBrain(page, locale, 'sources');
-      await expect(page.getByTestId('tab-sources')).toHaveAttribute('aria-selected', 'true');
+      await expect(page.getByTestId('tab-sources')).toHaveAttribute('aria-pressed', 'true');
     });
   }
 
@@ -302,12 +299,12 @@ test.describe('Item 2 · D1 tabs', () => {
     const { slug } = await ownWorkspace('bb-rename');
     await enter(page, slug);
     await openBrandBrain(page);
-    await expect(page.getByTestId('area-card-IDENTITY')).toContainText('About the business');
+    await expect(page.getByTestId('area-row-IDENTITY')).toContainText('About the business');
   });
 });
 
 test.describe('Item 2 · Q19 key questions and "What\'s missing"', () => {
-  test('answered n of m; a missing question opens its area with its key and placeholder', async ({
+  test('answered n of m; a missing question is answered in its area’s own row', async ({
     page,
     isMobile,
   }) => {
@@ -324,16 +321,10 @@ test.describe('Item 2 · Q19 key questions and "What\'s missing"', () => {
     const missing = page.getByTestId('brand-brain-missing-identity.what');
     await expect(missing).toBeVisible();
     await missing.click();
-    const drawer = page.getByTestId('area-drawer');
-    await expect(drawer).toBeVisible();
-    await expect(page.getByTestId('new-item-key')).toHaveValue('identity.what');
-    await expect(page.getByTestId('new-item-body-en')).toHaveAttribute(
-      'placeholder',
-      'What does your business do?',
-    );
-    await page.getByTestId('new-item-title-en').fill('What we do');
-    await page.getByTestId('new-item-body-en').fill('We roast coffee for offices.');
-    await page.getByTestId('save-knowledge').click();
+    const answer = page.getByTestId('area-add-text-IDENTITY');
+    await expect(answer).toHaveAccessibleName('What does your business do?');
+    await answer.fill('We roast coffee for offices.');
+    await page.getByTestId('area-add-save-IDENTITY').click();
     await page.waitForURL(/ok=KNOWLEDGE_SAVED/);
 
     await expect(page.getByTestId('area-answered-IDENTITY')).toHaveText(/^1 of 4 key questions/);
@@ -360,10 +351,7 @@ test.describe('Item 2 · D4 the one review inbox', () => {
     await enter(page, slug);
     await openBrandBrain(page);
 
-    await expect(page.getByTestId('review-inbox-count')).toHaveText(
-      '2 facts waiting for your approval',
-    );
-    // The prototype's banner opens the one review card.
+    await expect(page.getByTestId('queue-review')).toHaveText('To review 2');
     await openReview(page);
     await expect(page.getByTestId(`intel-${high}`)).toBeVisible();
     await expect(page.getByTestId(`intel-${low}`)).toHaveCount(0);
@@ -374,6 +362,8 @@ test.describe('Item 2 · D4 the one review inbox', () => {
     );
     await noSeriousViolations(page);
 
+    // The reviews alone: after them, "All" goes on to the questions.
+    await page.getByTestId('queue-review').click();
     await page.getByTestId(`later-${high}`).click();
     await expect(page.getByTestId(`intel-${low}`)).toBeVisible();
     await expect(page.getByTestId(`intel-confidence-${low}`)).toContainText('Low confidence');
@@ -381,9 +371,7 @@ test.describe('Item 2 · D4 the one review inbox', () => {
 
     await page.getByTestId(`accept-${high}`).click();
     await page.waitForURL(/ok=CANDIDATE_ACCEPTED/);
-    await expect(page.getByTestId('review-inbox-count')).toHaveText(
-      '1 facts waiting for your approval',
-    );
+    await expect(page.getByTestId('queue-review')).toHaveText('To review 1');
     // The card stays open across its own post.
     await expect(page.getByTestId(`intel-${low}`)).toBeVisible();
   });
@@ -413,16 +401,12 @@ test.describe('Item 2 · D4 the one review inbox', () => {
     // Cancel changes nothing.
     await page.getByTestId('accept-confident-cancel').click();
     await expect(dialog).toHaveCount(0);
-    await expect(page.getByTestId('review-inbox-count')).toHaveText(
-      '3 facts waiting for your approval',
-    );
+    await expect(page.getByTestId('queue-review')).toHaveText('To review 3');
 
     await page.getByTestId('accept-confident-open').click();
     await page.getByTestId('accept-confident-confirm').click();
     await page.waitForURL(/ok=CANDIDATES_ACCEPTED/);
-    await expect(page.getByTestId('review-inbox-count')).toHaveText(
-      '1 facts waiting for your approval',
-    );
+    await expect(page.getByTestId('queue-review')).toHaveText('To review 1');
     await openReview(page);
     await expect(page.getByTestId(`intel-${lowId}`)).toBeVisible();
   });
@@ -495,7 +479,7 @@ test.describe('Item 2 · D6 valid until', () => {
   });
 });
 
-test.describe('Item 2 · C4 the Voice card', () => {
+test.describe('Item 2 · C4 the Voice tab', () => {
   test('voice words and a Do rule are saved to Brand Brain, in Arabic too', async ({
     page,
     isMobile,
@@ -503,22 +487,22 @@ test.describe('Item 2 · C4 the Voice card', () => {
     test.skip(isMobile === true, 'one run creates its own workspace; the desktop run covers it');
     const { slug } = await ownWorkspace('bb-voice');
     await enter(page, slug, 'ar');
-    await openBrandBrain(page, 'ar', 'look');
+    await openBrandBrain(page, 'ar', 'voice');
     await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
     await noSeriousViolations(page);
 
     await page.getByTestId('voice-words-ar').fill('ودود، واضح');
     await page.getByTestId('voice-words-save').click();
-    await page.waitForURL(/tab=look/);
+    await page.waitForURL(/tab=voice/);
     // Gate 2b — the saved words are drawn as the prototype's chips, one per word.
     await expect(page.getByTestId('voice-words-value').locator('.bsp-chip')).toHaveText([
       'ودود',
       'واضح',
     ]);
 
-    await page.getByTestId('voice-do-add-ar').fill('اذكر اسم الحي دائمًا');
+    await page.getByTestId('voice-do-add-text').fill('اذكر اسم الحي دائمًا');
     await page.getByTestId('voice-do-add-submit').click();
-    await page.waitForURL(/tab=look/);
+    await page.waitForURL(/tab=voice/);
     await expect(page.getByTestId('voice-do')).toContainText('اذكر اسم الحي دائمًا');
   });
 });

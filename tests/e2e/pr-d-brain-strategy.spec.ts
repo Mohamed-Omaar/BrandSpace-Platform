@@ -160,16 +160,19 @@ for (const locale of ['en', 'ar'] as const) {
       )
       .toBe(`New campus opened ${locale}`);
 
-    // 3 and 4. Tone and Rules: "n waiting for review", and both open the area.
-    await page.goto(`${DASHBOARD_BASE_URL}/${locale}/brand-brain?tab=look`);
-    await expect(page.getByTestId('voice-tone-waiting')).toContainText('1');
-    await expect(page.getByTestId('voice-do-waiting')).toContainText('2');
-    await page.getByTestId('voice-tone-waiting').click();
+    // 3 and 4. Tone and Rules: what waits is beside its place (D-633), and both
+    // open the area.
+    await page.goto(`${DASHBOARD_BASE_URL}/${locale}/brand-brain?tab=voice`);
+    const waitingIn = (testId: string) =>
+      page.getByTestId(testId).locator('[data-testid^="voice-suggestion-"]');
+    await expect(waitingIn('voice-tone')).toHaveCount(1);
+    await expect(waitingIn('voice-rule-suggestions')).toHaveCount(2);
+    await page.getByTestId('voice-tone-open-area').click();
     await expect(page.getByTestId('area-drawer')).toBeVisible();
     await expect(page.locator('#tab-knowledge')).toHaveAttribute('aria-selected', 'true');
     await expect(page.getByTestId('drawer-pending')).toBeVisible();
 
-    await page.goto(`${DASHBOARD_BASE_URL}/${locale}/brand-brain?tab=look`);
+    await page.goto(`${DASHBOARD_BASE_URL}/${locale}/brand-brain?tab=voice`);
     await page.getByTestId('voice-do-open-area').click();
     await expect(page.getByTestId('area-drawer')).toBeVisible();
     await expect(page.getByTestId('drawer-pending')).toBeVisible();

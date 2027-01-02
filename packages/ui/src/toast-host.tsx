@@ -8,6 +8,7 @@ import {
   INCOMING_SEEN_KEY,
   TOAST_EVENT,
   pickIncoming,
+  takeWaitingToast,
   type IncomingNotice,
   type ToastMessage,
 } from './toast-bus';
@@ -245,12 +246,18 @@ export function ToastHost({
 
   // A TOAST RAISED ON THE CLIENT.
   useEffect(() => {
-    function onToast(event: Event) {
-      const detail = (event as CustomEvent<ToastMessage>).detail;
+    function show(toast: ToastMessage) {
       shownAt.current = locationKey(window.location.pathname, window.location.search);
-      setCurrent({ ...detail, key: sequence.current++ });
+      setCurrent({ ...toast, key: sequence.current++ });
+    }
+    function onToast(event: Event) {
+      event.preventDefault(); // Taken: it need not wait for a host.
+      show((event as CustomEvent<ToastMessage>).detail);
     }
     window.addEventListener(TOAST_EVENT, onToast);
+    // One raised before this host was listening.
+    const waited = takeWaitingToast();
+    if (waited) show(waited);
     return () => window.removeEventListener(TOAST_EVENT, onToast);
   }, []);
 
