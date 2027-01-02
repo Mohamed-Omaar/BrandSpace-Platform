@@ -105,6 +105,8 @@ describe('B1.0 + Option B — when a post goes out', () => {
       '20261227090000_my_space_projects_habits',
       // My Space (D-632): project pictures and repeating reminders.
       '20261229090000_my_space_pictures_repeats',
+      // PR 4 (D-635): the Brand kit and Generate.
+      '20261230090000_brand_kit_generate',
     ]);
   });
 });

@@ -175,6 +175,8 @@ export interface AiProviderConfig {
 
 export interface AiConfigurationSource {
   load(): Promise<AiConfiguration>;
+  /** PR 4 — forget what this process cached, so the next `load` reads the live settings. */
+  refresh?(): void;
 }
 
 export interface ProviderCredentialSource {
@@ -243,6 +245,13 @@ export interface AiGatewayRequest {
    * every successful output is charged, as before.
    */
   readonly chargeWhen?: (output: AiOutput) => boolean;
+  /**
+   * PR 4 (D-635) — THE PRICE THE PERSON WAS SHOWN, in milli-credits. When the
+   * live settings now price this request higher, it is refused before the
+   * wallet, the budget or the provider is touched: nobody is charged more than
+   * the price they pressed on. A lower price is simply charged.
+   */
+  readonly agreedPriceMilli?: bigint;
   /** PR A (D-605) — each piece of a text answer as it arrives. In memory only. */
   readonly onDelta?: (text: string) => void;
   /**
@@ -384,6 +393,23 @@ function isDeterministicFailure(row: { status: string; failureClass: string | nu
   return row.failureClass !== null && DETERMINISTIC_FAILURE_CLASSES.has(row.failureClass);
 }
 
+/** PR 4 — the live price is above the one the person agreed to. Nothing was spent. */
+export const PRICE_CHANGED = 'PRICE_CHANGED';
+
+export function priceChanged(priceMilli: bigint): AppError {
+  return new AppError('CONFLICT', 'The price of this request has changed.', {
+    reason: PRICE_CHANGED,
+    priceMilli: priceMilli.toString(),
+  });
+}
+
+export function isPriceChanged(error: unknown): boolean {
+  return (
+    error instanceof AppError &&
+    (error.publicDetails as { reason?: unknown } | undefined)?.reason === PRICE_CHANGED
+  );
+}
+
 export class AiGateway {
   readonly #prisma: PrismaClient;
   readonly #ledger: CreditLedgerService;
@@ -483,6 +509,9 @@ export class AiGateway {
       const estimate = estimateReservationMilli(rule, worstCase, multiplier);
       return estimate > highest ? estimate : highest;
     }, 0n);
+    if (request.agreedPriceMilli !== undefined && reservationEstimate > request.agreedPriceMilli) {
+      throw priceChanged(reservationEstimate);
+    }
 
     /*
      * WORKSPACE BUDGETS, BEFORE THE WALLET AND BEFORE THE PROVIDER.
@@ -565,7 +594,10 @@ export class AiGateway {
     planKey: string | null;
     input: AiInput;
     creditMultiplierBasisPoints?: number;
+    /** PR 4 — read the settings again now, past the process's short cache. */
+    fresh?: boolean;
   }): Promise<AiQuote> {
+    if (request.fresh) this.#configuration.refresh?.();
     const config = await this.#configuration.load();
     const route = resolveRoute(
       { taskKey: request.taskKey, workspaceId: request.workspaceId, planKey: request.planKey },
@@ -1781,6 +1813,37 @@ export class AiGateway {
     });
     if (!request?.creditReservationId || request.creditsChargedMilli <= 0n) return 0n;
     return this.#ledger.refundSettled(request.creditReservationId, input.reason);
+  }
+
+  /**
+   * PR 4 (D-635) — GIVE BACK A CHARGE, AND SAY HOW MUCH HAS BEEN GIVEN BACK IN
+   * ALL. `refundCharge` answers what THIS call moved, which is zero on a repeat;
+   * a caller that lost its place between the refund and recording it needs the
+   * total, read from the ledger itself.
+   */
+  async refundInFull(input: {
+    readonly workspaceId: string;
+    readonly requestId: string;
+    readonly reason: string;
+  }): Promise<{ readonly refundedMilli: bigint; readonly chargedMilli: bigint }> {
+    await this.refundCharge(input);
+    const request = await this.#prisma.aiRequest.findFirst({
+      where: { id: input.requestId, workspaceId: input.workspaceId },
+      select: { creditReservationId: true, creditsChargedMilli: true },
+    });
+    if (!request?.creditReservationId) return { refundedMilli: 0n, chargedMilli: 0n };
+    const given = await this.#prisma.creditTransaction.aggregate({
+      where: {
+        workspaceId: input.workspaceId,
+        reservationId: request.creditReservationId,
+        type: 'REFUND',
+      },
+      _sum: { amountMilliCredits: true },
+    });
+    return {
+      refundedMilli: given._sum.amountMilliCredits ?? 0n,
+      chargedMilli: request.creditsChargedMilli,
+    };
   }
 
   async budgetStatus(

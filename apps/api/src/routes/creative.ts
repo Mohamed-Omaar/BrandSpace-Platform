@@ -10,10 +10,13 @@ import {
   CreativeStudioService,
   type BrandIdentityInput,
   type CreativeJobRunHost,
+  type OfferedChoices,
   brandTypography,
   findCreativeFormat,
   runCreativeGenerationJob,
 } from '@brandspace/creative';
+import { TenantContentPolicySource } from '@brandspace/content';
+import { priceChanged } from '@brandspace/ai-gateway';
 import { resolveLiveAuthorization } from '@brandspace/copilot';
 import { createLogger, internalErrorFields, maySpendCredits } from '@brandspace/shared';
 import { writingFactsInAreas } from '@brandspace/brand-brain';
@@ -26,7 +29,18 @@ import {
   TenantCatalogueSource,
   UsageService,
 } from '@brandspace/entitlements';
-import { brandInScope, colourBalanceSchema, creditSpendingPermissions } from '@brandspace/shared';
+import {
+  AppError,
+  IMAGE_BADGE_MAX,
+  IMAGE_COUNTS,
+  IMAGE_MODES,
+  IMAGE_PRODUCT_MAX,
+  brandInScope,
+  colourBalanceSchema,
+  creditSpendingPermissions,
+  imagesCovered,
+  type ImageCount,
+} from '@brandspace/shared';
 import { route } from '../route-contract';
 import {
   currentEnvironment,
@@ -63,35 +77,88 @@ const CREATE_PERMISSION = 'assets.upload';
 /** PR A (item 6, F-106) — the image quality the customer chose; absent is the route's default. */
 const qualitySchema = z.enum(['low', 'medium', 'high']).optional();
 
+/** PR 4 — how many images one press makes. */
+const countSchema = z
+  .union(
+    IMAGE_COUNTS.map((count) => z.literal(count)) as [
+      z.ZodLiteral<1>,
+      z.ZodLiteral<2>,
+      z.ZodLiteral<4>,
+    ],
+  )
+  .optional();
+
 const quoteSchema = z.object({
   formatKey: z.string().min(1).max(40),
   quality: qualitySchema,
+  count: countSchema,
 });
 
-const generateSchema = z.object({
-  brandId: z.string().uuid(),
-  brief: z.string().min(1).max(1_000),
-  formatKey: z.string().min(1).max(40),
-  quality: qualitySchema,
-  /** A generation spends credits, so a retry must never bill twice. */
-  idempotencyKey: z.string().min(8).max(200),
-  /**
-   * PR 1 (D-597) — the post variant to attach the image to, when it was
-   * asked for from a post. Checked to be this brand's variant in this
-   * workspace; anything else is the same miss as a brand out of scope.
-   */
-  contentVariantId: z.string().uuid().optional(),
-  /** PR B — put the brand's real logo on the image (default: yes). */
-  addLogo: z.boolean().optional(),
-  /** PR B — an optional headline drawn on the image. */
-  headline: z.string().max(200).nullable().optional(),
-  /**
-   * 4b (D-627) — how much of the image each of the brand's first three
-   * palette colours should cover: whole multiples of 5 adding up to 100. A
-   * prompt instruction only; it changes no price.
-   */
-  colourBalance: colourBalanceSchema.optional(),
-});
+const generateSchema = z
+  .object({
+    brandId: z.string().uuid(),
+    /** What to make. A product photo may leave it out: the product says it. */
+    brief: z.string().max(1_000).optional(),
+    formatKey: z.string().min(1).max(40),
+    quality: qualitySchema,
+    /** A generation spends credits, so a retry must never bill twice. */
+    idempotencyKey: z.string().min(8).max(200),
+    /**
+     * PR 1 (D-597) — the post variant to attach the image to, when it was
+     * asked for from a post. Checked to be this brand's variant in this
+     * workspace; anything else is the same miss as a brand out of scope.
+     */
+    contentVariantId: z.string().uuid().optional(),
+    /** PR B — put the brand's real logo on the image (default: yes). */
+    addLogo: z.boolean().optional(),
+    /** PR B — an optional headline drawn on the image. */
+    headline: z.string().max(200).nullable().optional(),
+    /**
+     * 4b (D-627) — how much of the image each of the brand's first three
+     * palette colours should cover: whole multiples of 5 adding up to 100. A
+     * prompt instruction only; it changes no price.
+     */
+    colourBalance: colourBalanceSchema.optional(),
+    /**
+     * PR 4 (D-635) — GENERATE: what kind of image, the product, the photo style,
+     * the layout with its price or offer, and how many. The style's prompt and
+     * the brand's image rules are read on the server, never taken from here.
+     */
+    mode: z.enum(IMAGE_MODES).optional(),
+    product: z
+      .string()
+      .max(IMAGE_PRODUCT_MAX * 2)
+      .nullable()
+      .optional(),
+    styleKey: z.string().max(40).nullable().optional(),
+    layoutKey: z.string().max(40).nullable().optional(),
+    badge: z
+      .string()
+      .max(IMAGE_BADGE_MAX * 2)
+      .nullable()
+      .optional(),
+    count: countSchema,
+    /** The price of ONE image the screen showed, in milli-credits. */
+    expectedPriceMilli: z
+      .string()
+      .regex(/^\d{1,15}$/)
+      .optional(),
+  })
+  .refine(
+    (body) =>
+      (body.brief ?? '').trim() !== '' ||
+      ((body.mode === 'product' || body.mode === 'offer') && (body.product ?? '').trim() !== ''),
+    {
+      message: 'Describe the image.',
+    },
+  )
+  // Generate always shows a price first, so it always says which one it showed.
+  .refine((body) => body.mode === undefined || body.expectedPriceMilli !== undefined, {
+    message: 'Say which price was shown.',
+  })
+  .refine((body) => body.mode === undefined || body.contentVariantId === undefined, {
+    message: 'An image asked for from a post has no Generate choices.',
+  });
 
 const jobIdSchema = z.object({ id: z.string().uuid() });
 const recentSchema = z.object({
@@ -218,43 +285,18 @@ export function registerCreativeRoutes(app: FastifyInstance): void {
 
       const facts = await workspaceFacts(caller.workspaceId);
       try {
-        const quote = await withWorkspace(
+        /*
+         * PR 4 (D-635) — THE LIVE PRICE OF ONE IMAGE, and how many of the ones
+         * asked for the credits pay for. Counts, never the wallet's balance: a
+         * member who may look at the library is not shown the workspace's money.
+         */
+        const { eachMilli, coverage } = await withWorkspace(
           caller.workspaceId,
-          async (db) =>
-            new CreativeStudioService({
-              db,
-              workspaceId: caller.workspaceId,
-              gateway: gateway(),
-              /*
-               * A QUOTE STORES NOTHING, so the upload service it is handed is
-               * never used. It is required by the constructor because the same
-               * object answers both questions, and building a real one here
-               * costs one catalogue read rather than a special case.
-               */
-              uploads: new AssetUploadService({
-                db,
-                workspaceId: caller.workspaceId,
-                store: objectStore(),
-                policy: await assetPolicyFor(db),
-                /*
-                 * THE SCOPED CLIENT, NOT THE POOL. `usage_counter` is
-                 * tenant-owned and RLS-protected, so a service holding the raw
-                 * client writes a row the policy refuses. The dashboard's asset
-                 * context has always passed the scoped client here; this route
-                 * has to as well.
-                 */
-                usage: new UsageService({ prisma: scopedFor(db) }),
-                storageLimitGb: null,
-              }),
-            }).quote({
-              formatKey: parsed.data.formatKey,
-              planKey: facts.planKey,
-              ...(parsed.data.quality ? { quality: parsed.data.quality } : {}),
-            }),
+          async (db) => priceAndCoverage(db, caller.workspaceId, facts.planKey, parsed.data),
           { prisma: getPrisma() },
         );
         // THE ESTIMATE AND NOTHING ELSE. No provider, no model, no prompt.
-        return reply.send({ estimateMilli: quote.estimateMilli.toString() });
+        return reply.send({ estimateMilli: eachMilli.toString(), ...coverage });
       } catch (error: unknown) {
         return fail(reply, 'creative-quote', error);
       }
@@ -298,33 +340,80 @@ export function registerCreativeRoutes(app: FastifyInstance): void {
       }
 
       try {
-        const queued = await withWorkspace(
-          caller.workspaceId,
-          async (db) =>
-            new CreativeGenerationJobs({ db, workspaceId: caller.workspaceId }).enqueue({
-              brandId: parsed.data.brandId,
-              requestedByUserId: caller.userId,
-              brandScope: caller.brandScope,
-              idempotencyKey: parsed.data.idempotencyKey,
-              brief: parsed.data.brief,
-              formatKey: parsed.data.formatKey,
-              ...(parsed.data.quality ? { quality: parsed.data.quality } : {}),
-              ...(parsed.data.addLogo !== undefined ? { addLogo: parsed.data.addLogo } : {}),
-              ...(parsed.data.headline ? { headline: parsed.data.headline } : {}),
-              ...(parsed.data.colourBalance ? { colourBalance: parsed.data.colourBalance } : {}),
-              ...(parsed.data.contentVariantId
-                ? { contentVariantId: parsed.data.contentVariantId }
-                : {}),
-            }),
-          { prisma: getPrisma() },
-        );
+        const facts = await workspaceFacts(caller.workspaceId);
+        const body = parsed.data;
+        const count: ImageCount = body.count ?? 1;
+        const queue = () =>
+          withWorkspace(
+            caller.workspaceId,
+            async (db) => {
+              const jobs = new CreativeGenerationJobs({ db, workspaceId: caller.workspaceId });
+              const ask = {
+                brandId: body.brandId,
+                requestedByUserId: caller.userId,
+                brandScope: caller.brandScope,
+                idempotencyKey: body.idempotencyKey,
+              };
+              /*
+               * THE SAME PRESS SENT AGAIN is answered with its own jobs before
+               * any price is looked at: it is not asking for anything new.
+               */
+              const already = await jobs.batch(ask);
+              if (already.length > 0) return already;
 
-        if (queued.job.status === 'QUEUED') {
-          const facts = await workspaceFacts(caller.workspaceId);
-          startCreativeJob(caller.workspaceId, queued.job.id, facts.planKey);
-        }
-        // A JOB ID AND ITS STATE. Never a model, a provider or a prompt.
-        return reply.code(202).send({ jobId: queued.job.id, job: queued.job });
+              const agreed =
+                body.expectedPriceMilli === undefined ? undefined : BigInt(body.expectedPriceMilli);
+              if (agreed !== undefined) {
+                await assertPriceAndCredits(db, caller.workspaceId, facts.planKey, {
+                  formatKey: body.formatKey,
+                  quality: body.quality,
+                  count,
+                  agreed,
+                });
+              }
+              const queued = await jobs.enqueueBatch(
+                {
+                  ...ask,
+                  brief: (body.brief ?? '').trim() || (body.product ?? ''),
+                  formatKey: body.formatKey,
+                  ...(body.quality ? { quality: body.quality } : {}),
+                  ...(body.addLogo !== undefined ? { addLogo: body.addLogo } : {}),
+                  ...(body.headline ? { headline: body.headline } : {}),
+                  ...(body.colourBalance ? { colourBalance: body.colourBalance } : {}),
+                  ...(body.contentVariantId ? { contentVariantId: body.contentVariantId } : {}),
+                  ...(agreed !== undefined ? { agreedPriceMilli: agreed } : {}),
+                  ...(body.mode
+                    ? {
+                        choice: {
+                          mode: body.mode,
+                          product: body.product,
+                          styleKey: body.styleKey,
+                          layoutKey: body.layoutKey,
+                          badge: body.badge,
+                          offered: await offeredChoices(db),
+                        },
+                      }
+                    : {}),
+                },
+                count,
+              );
+              return queued.jobs;
+            },
+            { prisma: getPrisma() },
+          );
+        /*
+         * TWO PRESSES AT THE SAME MOMENT race for the same key; the unique index
+         * lets one through and the other is answered with the winner's jobs.
+         */
+        const jobs = await queue().catch((error: unknown) => {
+          if ((error as { code?: unknown } | null)?.code === 'P2002') return queue();
+          throw error;
+        });
+
+        const waiting = jobs.filter((job) => job.status === 'QUEUED').map((job) => job.id);
+        if (waiting.length > 0) startCreativeJobs(caller.workspaceId, waiting, facts.planKey);
+        // JOB IDS AND THEIR STATE. Never a model, a provider or a prompt.
+        return reply.code(202).send({ jobId: jobs[0]!.id, job: jobs[0], jobs });
       } catch (error: unknown) {
         return fail(reply, 'creative-generate', error);
       }
@@ -411,6 +500,84 @@ export function registerCreativeRoutes(app: FastifyInstance): void {
   );
 }
 
+/** PR 4 — the photo styles and layouts on offer, from the activated `content` settings. */
+async function offeredChoices(db: TenantScopedClient): Promise<OfferedChoices> {
+  const policy = await new TenantContentPolicySource(db, currentEnvironment()).load();
+  return { photoStyles: policy.photoStyles ?? [], imageLayouts: policy.imageLayouts ?? [] };
+}
+
+/**
+ * PR 4 (D-635) — THE PRICE, READ FROM THE LIVE SETTINGS EVERY TIME (`fresh`),
+ * and how many of the images asked for the workspace's free credits cover.
+ */
+async function priceAndCoverage(
+  db: TenantScopedClient,
+  workspaceId: string,
+  planKey: string | null,
+  ask: {
+    readonly formatKey: string;
+    readonly quality?: 'low' | 'medium' | 'high' | undefined;
+    readonly count?: ImageCount | undefined;
+  },
+): Promise<{ eachMilli: bigint; coverage: ReturnType<typeof imagesCovered> }> {
+  const format = findCreativeFormat(ask.formatKey);
+  if (!format) throw new AppError('VALIDATION_FAILED', 'That output format is not offered.');
+  const quote = await gateway().quote({
+    workspaceId,
+    taskKey: 'image.generate',
+    planKey,
+    fresh: true,
+    input: {
+      kind: 'image',
+      prompt: '',
+      count: 1,
+      size: format.size,
+      ...(ask.quality ? { quality: ask.quality } : {}),
+    },
+  });
+  const wallet = await db.creditWallet.findFirst({
+    where: { workspaceId },
+    select: { balanceMilliCredits: true, reservedMilliCredits: true },
+  });
+  return {
+    eachMilli: quote.estimateMilli,
+    coverage: imagesCovered({
+      count: ask.count ?? 1,
+      eachMilli: quote.estimateMilli,
+      availableMilli: wallet ? wallet.balanceMilliCredits - wallet.reservedMilliCredits : 0n,
+    }),
+  };
+}
+
+/**
+ * PR 4 (D-635) — BEFORE ANYTHING STARTS: the price shown is still the price, and
+ * the credits cover every image asked for. Otherwise nothing is queued, and the
+ * answer says the new price, or how many the credits cover.
+ */
+async function assertPriceAndCredits(
+  db: TenantScopedClient,
+  workspaceId: string,
+  planKey: string | null,
+  ask: {
+    readonly formatKey: string;
+    readonly quality?: 'low' | 'medium' | 'high' | undefined;
+    readonly count: ImageCount;
+    readonly agreed: bigint;
+  },
+): Promise<void> {
+  const { eachMilli, coverage } = await priceAndCoverage(db, workspaceId, planKey, ask);
+  if (eachMilli !== ask.agreed) throw priceChanged(eachMilli);
+  if (coverage.covered >= ask.count) return;
+  if (coverage.covered === 0) {
+    throw new AppError('INSUFFICIENT_CREDITS', 'The credits do not cover one image.');
+  }
+  throw new AppError('CONFLICT', 'The credits cover only some of the images.', {
+    reason: 'CREDITS_COVER_SOME',
+    covered: coverage.covered,
+    offer: coverage.offer ?? 0,
+  });
+}
+
 /**
  * A stored JSON array of strings, read defensively.
  *
@@ -459,6 +626,7 @@ export async function creativeIdentity(
       typography: true,
       primaryLogoAssetId: true,
       secondaryLogoAssetId: true,
+      imageRules: true,
     },
   });
   if (!brand) return null;
@@ -489,6 +657,7 @@ export async function creativeIdentity(
     voice,
     doDont,
     logos,
+    imageRules: brand.imageRules,
   };
 }
 
@@ -533,6 +702,8 @@ export function creativeJobHost(workspaceId: string, planKey: string | null): Cr
     inWorkspace: (fn) => withWorkspace(workspaceId, fn, { prisma: getPrisma() }),
     studioFor: (db) => creativeStudioFor({ workspaceId }, db),
     identityFor: creativeIdentity,
+    offered: offeredChoices,
+    refund: (input) => gateway().refundInFull({ workspaceId, ...input }),
     authorize: async (db, userId, brandId) => {
       const live = await resolveLiveAuthorization(db, workspaceId, userId);
       if (!live) return null;
@@ -553,11 +724,50 @@ export function creativeJobHost(workspaceId: string, planKey: string | null): Cr
  * RUNNING, and the recovery sweep finishes it.
  */
 export function startCreativeJob(workspaceId: string, jobId: string, planKey: string | null): void {
-  void runCreativeGenerationJob(creativeJobHost(workspaceId, planKey), jobId)
-    .then((outcome) => {
-      log.info('creative job finished', { workspaceId, jobId, outcome });
-    })
-    .catch((error: unknown) => {
-      log.error('creative job run failed', { workspaceId, jobId, ...internalErrorFields(error) });
-    });
+  void runAndLog(workspaceId, jobId, planKey);
+}
+
+/** Run one job to its end. Never throws. */
+async function runAndLog(
+  workspaceId: string,
+  jobId: string,
+  planKey: string | null,
+): Promise<void> {
+  try {
+    const outcome = await runCreativeGenerationJob(creativeJobHost(workspaceId, planKey), jobId);
+    log.info('creative job finished', { workspaceId, jobId, outcome });
+  } catch (error: unknown) {
+    log.error('creative job run failed', { workspaceId, jobId, ...internalErrorFields(error) });
+  }
+}
+
+/**
+ * PR 4 (D-635) — START THE IMAGES OF ONE PRESS. Side by side, but never more at
+ * once than the workspace's plan lets run (`ai.budgets`, live): a fourth image
+ * over that limit would fail as "busy" for no reason of the person's. Each is
+ * its own job, so one that fails stops nothing.
+ */
+export function startCreativeJobs(
+  workspaceId: string,
+  jobIds: readonly string[],
+  planKey: string | null,
+): void {
+  if (jobIds.length === 1) return startCreativeJob(workspaceId, jobIds[0]!, planKey);
+  void (async () => {
+    const status = await gateway()
+      .budgetStatus(workspaceId, planKey)
+      .catch(() => null);
+    const limit = status?.limits.maxConcurrentRequests ?? null;
+    const free =
+      status && limit !== null
+        ? Math.max(1, limit - status.usage.concurrentRequests)
+        : jobIds.length;
+    const waiting = [...jobIds];
+    const lane = async () => {
+      for (let id = waiting.shift(); id !== undefined; id = waiting.shift()) {
+        await runAndLog(workspaceId, id, planKey);
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(free, jobIds.length) }, lane));
+  })();
 }

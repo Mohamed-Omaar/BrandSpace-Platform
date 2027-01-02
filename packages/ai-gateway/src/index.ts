@@ -139,7 +139,7 @@ export {
   operatorFailureReason,
   purgeExpiredOutputs,
 } from './gateway';
-export { AiGateway } from './gateway';
+export { AiGateway, PRICE_CHANGED, isPriceChanged, priceChanged } from './gateway';
 export type {
   AiConfiguration,
   AiQuote,

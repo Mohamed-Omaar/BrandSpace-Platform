@@ -5,8 +5,11 @@ import {
   AppError,
   assertBrandInScope,
   fenceUntrusted,
+  type BrandCheck,
   type Clock,
   type ColourBalance,
+  type ImageLayoutKind,
+  type ImageMode,
   systemClock,
 } from '@brandspace/shared';
 import type { TenantScopedClient } from '@brandspace/database';
@@ -89,12 +92,27 @@ export interface BrandIdentityInput {
     readonly primary: Uint8Array | null;
     readonly secondary: Uint8Array | null;
   };
+  /** PR 4 (D-635) — the brand's image rules, sent with every image. */
+  readonly imageRules?: readonly string[];
 }
 
 /** PR B — what is put on the made image. Absent: the logo, and no headline. */
 export interface CreativeComposition {
   readonly addLogo: boolean;
   readonly headline: string | null;
+  /** PR 4 — the price or offer, and where it and the headline go. */
+  readonly badge?: string | null;
+  readonly layout?: ImageLayoutKind | null;
+}
+
+/** PR 4 (D-635) — what was chosen in Generate. Absent: an image asked for elsewhere. */
+export interface CreativeChoice {
+  readonly mode: ImageMode;
+  readonly product: string | null;
+  /** The configured style: its prompt, and whether it is built on the brand's colour. */
+  readonly style: { readonly prompt: string; readonly colourBalance: boolean } | null;
+  /** Which of the images of one press this is: 1 is the first. */
+  readonly option?: number;
 }
 
 export interface GenerateCreativeInput {
@@ -113,6 +131,10 @@ export interface GenerateCreativeInput {
    * colours should cover. Absent: no colour balance line, nothing measured.
    */
   readonly colourBalance?: ColourBalance | null | undefined;
+  /** PR 4 — the mode, the product and the photo style. */
+  readonly choice?: CreativeChoice | null | undefined;
+  /** PR 4 — the price the person was shown; a dearer live price is refused. */
+  readonly agreedPriceMilli?: bigint | undefined;
   readonly idempotencyKey: string;
   readonly actorUserId: string;
   readonly planKey: string | null;
@@ -131,6 +153,16 @@ export interface GeneratedCreative {
    * or this was a replay (the first run's measurement stands).
    */
   readonly colourBalanceMeasured: ColourBalance | null;
+  /** PR 4 — what was measured while it was put together; null on a replay. */
+  readonly brandCheck: BrandCheck | null;
+}
+
+/**
+ * PR 4 — the AI request's key for a creative key. The one place it is spelled,
+ * because a refund finds the charge of a lost image by it.
+ */
+export function creativeAiKey(idempotencyKey: string): string {
+  return `creative-studio:${idempotencyKey}`;
 }
 
 const BRIEF_MAX = 1_000;
@@ -229,6 +261,8 @@ export class CreativeStudioService {
     readonly formatKey: string;
     readonly planKey: string | null;
     readonly quality?: ImageQuality | undefined;
+    /** PR 4 — read the live settings now, not this process's short cache. */
+    readonly fresh?: boolean;
   }): Promise<{ estimateMilli: bigint }> {
     const format = findCreativeFormat(input.formatKey);
     if (!format) throw unknownCreativeFormat();
@@ -236,6 +270,7 @@ export class CreativeStudioService {
       workspaceId: this.#workspaceId,
       taskKey: 'image.generate',
       planKey: input.planKey,
+      ...(input.fresh ? { fresh: true } : {}),
       input: {
         kind: 'image',
         prompt: '',
@@ -310,11 +345,14 @@ export class CreativeStudioService {
       headline: composition.headline,
       typography: input.identity.typographyStored ?? null,
       output: 'jpeg',
+      layout: composition.layout ?? undefined,
+      badge: composition.badge ?? null,
+      palette: input.identity.palette,
     });
     const stored = await run((studio) =>
       studio.#store(input, format, uploadKey, result, image, composed),
     );
-    return { ...stored, colourBalanceMeasured };
+    return { ...stored, colourBalanceMeasured, brandCheck: composed.check };
   }
 
   async #prepare(input: GenerateCreativeInput): Promise<PreparedCreative> {
@@ -363,7 +401,10 @@ export class CreativeStudioService {
         userId: input.actorUserId,
         taskKey: 'image.generate',
         planKey: input.planKey,
-        idempotencyKey: `creative-studio:${input.idempotencyKey}`,
+        idempotencyKey: creativeAiKey(input.idempotencyKey),
+        ...(input.agreedPriceMilli !== undefined
+          ? { agreedPriceMilli: input.agreedPriceMilli }
+          : {}),
         input: {
           kind: 'image',
           prompt: brandImagePrompt(
@@ -372,6 +413,7 @@ export class CreativeStudioService {
             input.identity,
             input.composition ?? { addLogo: true, headline: null },
             input.colourBalance ?? null,
+            input.choice ?? null,
           ),
           count: 1,
           size: format.size,
@@ -388,7 +430,7 @@ export class CreativeStudioService {
     result: AiGatewayResult,
     decoded: ReturnType<typeof decodedImage>,
     composed: ComposeResult,
-  ): Promise<Omit<GeneratedCreative, 'colourBalanceMeasured'>> {
+  ): Promise<Omit<GeneratedCreative, 'colourBalanceMeasured' | 'brandCheck'>> {
     const brief = input.brief.trim();
     const { image } = decoded;
     const bytes = composed.bytes;
@@ -478,6 +520,7 @@ export class CreativeStudioService {
       format,
       replayed: true,
       colourBalanceMeasured: null,
+      brandCheck: null,
     };
   }
 
@@ -550,12 +593,35 @@ export function brandImagePrompt(
   identity: BrandIdentityInput,
   composition: CreativeComposition,
   colourBalance: ColourBalance | null = null,
+  choice: CreativeChoice | null = null,
 ): string {
   const lines: string[] = [
     'Create a single on-brand marketing image.',
     `Intended use: ${format.label} at ${format.size} (${format.aspect}).`,
     `Brand: ${identity.name}.`,
   ];
+  /*
+   * PR 4 (D-635) — WHAT KIND OF IMAGE. The product's name is the person's own
+   * words, like the brief, and sits beside it at the end of the prompt.
+   */
+  if (choice?.mode === 'product') {
+    lines.push('This is a product photo: the product named below is the one clear subject.');
+  } else if (choice?.mode === 'offer') {
+    lines.push(
+      'This is the picture for an offer: the product named below is the one clear subject, with room around it.',
+    );
+  }
+  if (choice?.style) lines.push(`Photo style: ${choice.style.prompt}`);
+  /*
+   * TWO OR FOUR OPTIONS ARE ASKED FOR AS DIFFERENT PICTURES. The same words sent
+   * four times may come back as the same picture, which nobody wants to pay for
+   * twice and the library would refuse as a duplicate.
+   */
+  if (choice?.option !== undefined && choice.option > 1) {
+    lines.push(
+      `This is option ${choice.option} for the same request: use a clearly different camera angle and arrangement from the first.`,
+    );
+  }
   if (identity.industry) lines.push(`Industry: ${identity.industry}.`);
   if (identity.description) lines.push(`About the brand: ${identity.description}`);
   if (identity.palette.length > 0) {
@@ -563,7 +629,11 @@ export function brandImagePrompt(
       (colour, index) => `${colour} (${PALETTE_ROLES[index] ?? 'supporting'})`,
     );
     lines.push(
-      `Brand colours, by role: ${roles.join(', ')}. Build the image around the primary colour and use the others as the roles say.`,
+      `Brand colours, by role: ${roles.join(', ')}. ` +
+        // PR 4 — a style that is not built on the brand's colour sets the scene itself.
+        (choice?.style && !choice.style.colourBalance
+          ? 'The photo style decides the setting; use these colours only as small touches.'
+          : 'Build the image around the primary colour and use the others as the roles say.'),
     );
   }
   /*
@@ -597,15 +667,17 @@ export function brandImagePrompt(
       fenceUntrusted("BRAND DO'S AND DON'TS", identity.doDont.join('\n')),
     );
   }
+  if (identity.imageRules && identity.imageRules.length > 0) {
+    lines.push(
+      "Follow the brand's rules for its images below.",
+      fenceUntrusted('BRAND IMAGE RULES', identity.imageRules.join('\n')),
+    );
+  }
   lines.push('Do not render a logo, a wordmark or any brand lettering.');
   if (composition.addLogo) {
     lines.push("Keep the bottom-right corner calm and uncluttered: the brand's logo goes there.");
   }
-  if (composition.headline && composition.headline.trim() !== '') {
-    lines.push(
-      'Do not render any text. Keep the top fifth of the image calm and uncluttered: a headline goes there.',
-    );
-  }
+  lines.push(...calmAreas(composition));
   /*
    * PR A (item 6): the image is delivered at the model's nearest accepted
    * size with this aspect ratio and never cropped, but a platform may still
@@ -614,8 +686,43 @@ export function brandImagePrompt(
   lines.push(
     'Keep the main subject centred, with generous safe margins on every side; nothing important near the edges.',
   );
-  lines.push(`Request: ${brief}`);
+  if (choice?.product) lines.push(`Product: ${choice.product}`);
+  // A request that only repeats the product's name adds nothing.
+  if (brief !== choice?.product) lines.push(`Request: ${brief}`);
   return lines.join('\n');
+}
+
+/**
+ * PR 4 (D-635) — THE AREAS THE LAYOUT WILL COVER, kept calm in the picture so
+ * the headline and the badge read. Nothing when nothing is drawn on it.
+ */
+function calmAreas(composition: CreativeComposition): readonly string[] {
+  const headline = (composition.headline ?? '').trim() !== '';
+  const badge = (composition.badge ?? '').trim() !== '';
+  if (!headline && !badge) return [];
+  const noText = 'Do not render any text.';
+  switch (badge || composition.layout === 'colour-strip' ? composition.layout : null) {
+    case 'corner-badge':
+      return [
+        `${noText} Keep the top fifth and the bottom-left corner of the image calm and uncluttered: a headline and a round badge go there.`,
+      ];
+    case 'colour-strip':
+      return [
+        `${noText} Keep everything that matters in the upper three quarters of the image: a plain strip covers the bottom.`,
+      ];
+    case 'price-first':
+      return [
+        `${noText} Keep the top third of the image calm and uncluttered: a large price and a headline go there.`,
+      ];
+    default:
+      return badge
+        ? [
+            `${noText} Keep the top third of the image calm and uncluttered: a headline and a badge go there.`,
+          ]
+        : [
+            `${noText} Keep the top fifth of the image calm and uncluttered: a headline goes there.`,
+          ];
+  }
 }
 
 /**

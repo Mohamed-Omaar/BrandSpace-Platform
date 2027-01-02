@@ -20,6 +20,7 @@ export {
   CREATIVE_KNOWLEDGE_LINES,
   CreativeStudioService,
   brandImagePrompt,
+  creativeAiKey,
   brandTypography,
   colourBalancePromptLine,
   creativeBriefRequired,
@@ -29,6 +30,7 @@ export {
 } from './studio';
 export type {
   BrandIdentityInput,
+  CreativeChoice,
   CreativeComposition,
   CreativeRun,
   CreativeStudioOptions,
@@ -45,14 +47,19 @@ export {
   CREATIVE_JOB_RUNNING_STALE_MS,
   CREATIVE_HEADLINE_MAX,
   CreativeGenerationJobs,
+  batchKey,
+  creativeChoice,
   creativeColourBalance,
   creativeHeadline,
   failureReasonOf,
+  findDueCreativeRefunds,
+  finishCreativeRefund,
   findStaleCreativeJobs,
   runCreativeGenerationJob,
   viewOf,
 } from './generation-jobs';
 export type {
+  CreativeChoiceInput,
   CreativeImageCheck,
   CreativeJobFailure,
   CreativeJobFinish,
@@ -61,6 +68,7 @@ export type {
   CreativeJobStatus,
   CreativeJobView,
   EnqueueCreativeJobInput,
+  OfferedChoices,
   StaleCreativeJob,
 } from './generation-jobs';
 export {
@@ -70,7 +78,7 @@ export {
   headlineFontFor,
   headlineLanguage,
 } from './composite';
-export type { ComposeInput, ComposeResult } from './composite';
+export type { ComposeInput, ComposePlacement, ComposeResult, Rect } from './composite';
 export {
   MEASURE_SIZE,
   NEUTRAL_MATCH_DISTANCE,

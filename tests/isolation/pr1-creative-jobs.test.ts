@@ -181,6 +181,7 @@ function host(workspaceId: string, userId: string): CreativeJobRunHost {
         }),
       }),
     identityFor: async () => IDENTITY,
+    refund: (input) => gateway.refundInFull({ workspaceId, ...input }),
     authorize: async () =>
       revoked ? null : { userId, permissionKeys: ['assets.upload', 'assets.read'], brandScope: [] },
     sleep: () => scanQueued(workspaceId),

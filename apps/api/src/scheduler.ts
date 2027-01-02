@@ -104,7 +104,9 @@ import {
   CREATIVE_JOB_QUEUED_STALE_MS,
   CREATIVE_JOB_RUNNING_STALE_MS,
   CreativeGenerationJobs,
+  findDueCreativeRefunds,
   findStaleCreativeJobs,
+  finishCreativeRefund,
   runCreativeGenerationJob,
   type CreativeJobRunHost,
 } from '@brandspace/creative';
@@ -256,6 +258,8 @@ export interface MaintenanceResult {
   readonly ingestionDispatched: number;
   /** PR 1 (D-597) — image jobs a restart left behind, finished or failed. */
   readonly creativeJobsRecovered: number;
+  /** PR 4 (D-635) — charged images that failed, given back. */
+  readonly creativeRefundsGiven: number;
   /** PR 1 (D-597) — finished image jobs past the content retention window, deleted. */
   readonly creativeJobsPurged: number;
   /** Fix PR 1 · F2 (D-413) — silent ingestion claims handed back or failed. */
@@ -2525,6 +2529,8 @@ export class MaintenanceScheduler {
               }).fail({ id: job.id, attempts: job.attempts }, 'stuck_timeout'),
             { prisma: getPrisma() },
           );
+          // PR 4 — if its image had been charged, it is now DUE back:
+          // `finishCreativeRefunds`, the next sweep, gives it back.
           if (failed) acted += 1;
           continue;
         }
@@ -2549,6 +2555,31 @@ export class MaintenanceScheduler {
       }
     }
     return acted;
+  }
+
+  /**
+   * PR 4 (D-635) — GIVE BACK WHAT IS STILL OWED. A run refunds a charged image
+   * it lost as soon as it fails; one interrupted between the two leaves the
+   * refund DUE, and this finishes it. The ledger's refund is keyed on the
+   * charge, so a second attempt never gives the credits back twice.
+   */
+  async finishCreativeRefunds(limit: number): Promise<number> {
+    const owed = await findDueCreativeRefunds(getPlatformClient() as never, { limit });
+    let given = 0;
+    for (const job of owed) {
+      try {
+        const host = { ...this.#creativeJobHost(job.workspaceId, null), clock: this.#clock };
+        if (await finishCreativeRefund(host, job.id)) given += 1;
+      } catch (error: unknown) {
+        // Still DUE: the next pass tries again, and the rest are not held up (F-65).
+        log.error('could not refund a failed image', {
+          workspaceId: job.workspaceId,
+          jobId: job.id,
+          ...internalErrorFields(error),
+        });
+      }
+    }
+    return given;
   }
 
   /**
@@ -2614,6 +2645,7 @@ export class MaintenanceScheduler {
     );
     const ingestionDispatched = await this.reconcileIngestion(cadence.ingestionReconcileBatch);
     const creativeJobsRecovered = await this.recoverCreativeJobs(cadence.ingestionReconcileBatch);
+    const creativeRefundsGiven = await this.finishCreativeRefunds(cadence.ingestionReconcileBatch);
     const creativeJobsPurged = await this.purgeCreativeJobs(cadence.retentionPurgeBatch);
     const assetJobsRecovered = await this.recoverStuckAssetProcessing(
       cadence.ingestionReconcileBatch,
@@ -2636,6 +2668,7 @@ export class MaintenanceScheduler {
     return {
       ingestionDispatched,
       creativeJobsRecovered,
+      creativeRefundsGiven,
       creativeJobsPurged,
       ingestionJobsRecovered,
       chatContentPurged: purged.chat,
@@ -2810,6 +2843,9 @@ export class MaintenanceScheduler {
     // cadence; finished ones past retention, on the purge cadence.
     every(cadence.ingestionReconcileSeconds, 'creative-jobs-recover', () =>
       this.recoverCreativeJobs(cadence.ingestionReconcileBatch),
+    );
+    every(cadence.ingestionReconcileSeconds, 'creative-refunds-finish', () =>
+      this.finishCreativeRefunds(cadence.ingestionReconcileBatch),
     );
     every(cadence.retentionPurgeSeconds, 'creative-jobs-purge', () =>
       this.purgeCreativeJobs(cadence.retentionPurgeBatch),

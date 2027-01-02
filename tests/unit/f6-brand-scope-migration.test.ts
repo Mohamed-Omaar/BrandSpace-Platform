@@ -115,6 +115,8 @@ describe('F6 — the brandScope migration', () => {
       '20261227090000_my_space_projects_habits',
       // My Space (D-632): project pictures and repeating reminders.
       '20261229090000_my_space_pictures_repeats',
+      // PR 4 (D-635): the Brand kit and Generate.
+      '20261230090000_brand_kit_generate',
     ]);
     expect(EXPECTED_MIGRATIONS[at - 1]).toBe(
       '20261012092000_publish_job_published_population_index',
