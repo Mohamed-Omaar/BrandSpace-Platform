@@ -1436,6 +1436,7 @@ export const ar = {
   'bb.knows.two': 'يعرف Brandspace معلومتين عن {brand}',
   'bb.knows.few': 'يعرف Brandspace \u200f{count} معلومات عن {brand}',
   'bb.areasReady': '{done} من {total} مجالات مكتملة',
+  'bb.areasStarted': 'بدأت ولم تكتمل: {count}',
   'bb.addMenu': 'أضف معلومة',
   'bb.addWrite': 'اكتبها بنفسك',
   'bb.addWriteSub': 'جملة واحدة تكفي',

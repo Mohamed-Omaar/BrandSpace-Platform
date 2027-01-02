@@ -2900,7 +2900,8 @@ token the product already had.
 - **Tabs row:** the segmented switch (Knowledge, Voice, Brand kit) at the start; "Sources" with its count
   and "Ask the brand" at the end. Sources is a pressed button over its own region, not a fourth tab.
 - **Top card:** the prototype's small orb, the sentence with the number of facts, a ten-part bar
-  (complete, started, empty), "Add knowledge" and the "⋯" with what the old hero held.
+  (complete is solid purple, started an empty purple outline, empty a grey track; the started ones are
+  also counted in words), "Add knowledge" and the "⋯" with what the old hero held.
 - **Next up:** one card with a lavender wash. A small purple question, the fact in large type, where it
   came from and where it goes, then the actions. An approved fact it disagrees with stands in a warning box.
 - **What it knows:** a search box, then three groups of one card each (eight areas; tone and the

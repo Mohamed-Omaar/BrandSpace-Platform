@@ -1442,6 +1442,7 @@ export const en = {
   'bb.knows.two': 'Brandspace knows 2 things about {brand}',
   'bb.knows.few': 'Brandspace knows {count} things about {brand}',
   'bb.areasReady': '{done} of {total} areas complete',
+  'bb.areasStarted': 'Started, not complete: {count}',
   'bb.addMenu': 'Add knowledge',
   'bb.addWrite': 'Write it yourself',
   'bb.addWriteSub': 'One sentence is enough',

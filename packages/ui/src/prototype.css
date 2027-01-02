@@ -6425,11 +6425,16 @@ span.bsp-cal-hol {
   border-radius: var(--bsp-px-99);
   background: var(--bs-control-surface-hover);
 }
+/* Started is an empty outline, complete is solid: two shapes, not two colours. */
 .bsp-bb-seg > i[data-level='1'] {
-  background: var(--bs-brand-yellow);
+  background: transparent;
+  box-shadow: inset 0 0 0 var(--bsp-px-1-5) var(--bs-brand-purple);
 }
 .bsp-bb-seg > i[data-level='2'] {
   background: var(--bs-brand-purple);
+}
+.bsp-bb-begun {
+  font-weight: 500;
 }
 .bsp-bb-top-a {
   display: flex;

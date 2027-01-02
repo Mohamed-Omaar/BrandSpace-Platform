@@ -138,6 +138,14 @@ test.describe('the page has the approved design’s geometry', () => {
     const bar = hero.locator('.bsp-bb-seg');
     expect(Math.abs((await box(bar)).width - scaled(DESIGN.bar))).toBeLessThanOrEqual(0.5);
     await expect(bar.locator('i')).toHaveCount(DESIGN.barParts);
+    // Started is hollow and is counted in words, so the bar never looks finished.
+    const begun = bar.locator('i[data-level="1"]');
+    expect(await begun.count()).toBeGreaterThan(0);
+    expect(await style(begun.first(), 'background-color')).toBe('rgba(0, 0, 0, 0)');
+    expect(await style(begun.first(), 'box-shadow')).toContain('inset');
+    await expect(hero.getByTestId('completion-started')).toHaveText(
+      `Started, not complete: ${await begun.count()}`,
+    );
 
     await shot(page, 'top-desktop-en.png', hero);
   });

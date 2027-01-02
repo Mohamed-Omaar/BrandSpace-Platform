@@ -262,6 +262,19 @@ test.describe('P1 · the Add media drawer and the image request', () => {
         await withScheme(context, scheme);
         await signIn(page, locale);
         await openGenerateTab(page, locale, await draftWithInstagram());
+        // The tab's fields slide in for a fifth of a second. Each box below is asked
+        // for on its own, so one read mid-slide is a pixel away from the next.
+        await expect
+          .poll(() =>
+            page.getByTestId('media-generate-submit').evaluate(
+              (button) =>
+                document.getAnimations().filter((motion) => {
+                  const { target } = motion.effect as KeyframeEffect;
+                  return motion.playState !== 'finished' && target?.contains(button);
+                }).length,
+            ),
+          )
+          .toBe(0);
         const sheet = await page.getByTestId('media-drawer').boundingBox();
         const viewport = page.viewportSize();
         expect(sheet && viewport).toBeTruthy();

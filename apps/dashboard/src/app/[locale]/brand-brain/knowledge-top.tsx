@@ -46,6 +46,8 @@ export function KnowledgeTop({
   const ready = t('bb.areasReady')
     .replace('{done}', String(done))
     .replace('{total}', String(areas.length));
+  const begun = areas.filter((area) => LEVEL[area.status] === 1).length;
+  const started = begun > 0 ? t('bb.areasStarted').replace('{count}', String(begun)) : null;
   // Complete, then started, then empty: the bar fills from its start.
   const segments = [...areas].sort((a, b) => LEVEL[b.status] - LEVEL[a.status]);
   return (
@@ -73,7 +75,11 @@ export function KnowledgeTop({
         </h2>
         <p>{t(permissions.aiOff === true ? 'bb.leadNoAi' : 'bb.lead')}</p>
         <div className="bsp-bb-prog">
-          <span className="bsp-bb-seg" role="img" aria-label={ready}>
+          <span
+            className="bsp-bb-seg"
+            role="img"
+            aria-label={started ? `${ready}. ${started}` : ready}
+          >
             {segments.map((area) => (
               <i
                 key={area.area}
@@ -83,6 +89,11 @@ export function KnowledgeTop({
             ))}
           </span>
           <span data-testid="completion-areas">{ready}</span>
+          {started ? (
+            <span className="bsp-bb-begun" data-testid="completion-started">
+              {started}
+            </span>
+          ) : null}
         </div>
       </div>
       <div className="bsp-bb-top-a">
