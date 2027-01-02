@@ -26,6 +26,7 @@ import {
   type IsolationFixtures,
   OPEN_CHANNEL_GATE,
 } from './fixtures';
+import { localDaysAhead } from './helpers/days-ahead';
 
 /**
  * ITEM 9 (Phase 2B-2) — RESCHEDULE A FAILED POST, the owner's Option 1 on the
@@ -49,7 +50,7 @@ const contentPolicy = parseContentPolicy(parseConfigPayload('content', {}));
 const vault = new SocialTokenVault({
   env: { SOCIAL_TOKEN_VAULT_KEK: FIXTURE_SOCIAL_KEK } as NodeJS.ProcessEnv,
 });
-const FUTURE = `${new Date().getUTCFullYear() + 1}-07-20T09:00`;
+const FUTURE = localDaysAhead(180, '09:00');
 const PAST_SCHEDULE = new Date(Date.UTC(2026, 8, 20, 9, 0));
 
 beforeAll(async () => {

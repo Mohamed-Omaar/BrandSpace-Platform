@@ -1,6 +1,6 @@
 'use client';
 
-import { createContext, use, useContext, type ReactNode } from 'react';
+import { createContext, use, useContext, useMemo, type ReactNode } from 'react';
 import { BOTH, type BothKey } from './dict/both';
 import { optionalWith, statusWith, translateWith, type MessageLocale, type Words } from './core';
 
@@ -65,9 +65,13 @@ export function useWords(): Words {
   return words;
 }
 
-/** `t(key)` in this page's language. */
+/**
+ * `t(key)` in this page's language. The SAME function until the language
+ * changes: an effect may depend on it without running again at every render.
+ */
 export function useT() {
-  return translateWith(useWords());
+  const words = useWords();
+  return useMemo(() => translateWith(words), [words]);
 }
 
 /** A message for a key that might not exist, or `null` (`optionalMessage`). */

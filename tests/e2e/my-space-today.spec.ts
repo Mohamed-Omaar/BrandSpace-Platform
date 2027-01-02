@@ -23,7 +23,21 @@ const dayFromNow = (count: number) =>
     new Date(Date.now() + count * 86_400_000),
   );
 
-async function start(page: Page, name: string, locale = 'en', role?: string) {
+/** The first day of a month that is never the server's own, whatever day the suite runs. */
+function firstOfAnotherMonth(): string {
+  const now = new Date();
+  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 2, 1))
+    .toISOString()
+    .slice(0, 10);
+}
+
+async function start(
+  page: Page,
+  name: string,
+  locale = 'en',
+  role?: string,
+  day: string = dayFromNow(1),
+) {
   const own = await ownWorkspace(`${name}-${randomUUID().slice(0, 4)}`, {
     timezone: 'Asia/Riyadh',
   });
@@ -40,7 +54,7 @@ async function start(page: Page, name: string, locale = 'en', role?: string) {
     });
   }
   await enter(page, own.slug, locale);
-  await page.clock.install({ time: instantForIntent(`${dayFromNow(1)}T14:20`, ZONE)! });
+  await page.clock.install({ time: instantForIntent(`${day}T14:20`, ZONE)! });
   await open(page, locale);
   return own;
 }
@@ -194,6 +208,59 @@ test('the reminders: every month’s, done with Undo, and added in place', async
   // One opens its note.
   await list.first().getByRole('button').click();
   await expect(page.getByTestId('my-space-note-title')).toHaveValue('Call the printer');
+});
+
+/*
+ * THE PAGE'S DAY IS IN A MONTH THE SERVER DID NOT SEND, so the page asks for that
+ * month as it opens. What was done meanwhile was saved, but its notice was lost,
+ * and the Undo with it. The suite met this only on the last day of a month; here
+ * the month is always another one, and it is held until the work is done.
+ */
+test('while another month loads, what is added and done is still said, with its Undo', async ({
+  page,
+}) => {
+  test.setTimeout(90_000);
+  const day = firstOfAnotherMonth();
+  const own = await start(page, 'month', 'en', undefined, day);
+  const field = page.locator('form[data-testid="my-space-quick-reminder"]');
+  const list = page.getByTestId('my-space-reminders').locator('li');
+
+  /** Opens the page with its month's request held, and returns what lets it go. */
+  const openHeld = async () => {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let asked = false;
+    await page.unrouteAll();
+    await page.route('**/my-space', async (route) => {
+      const body = route.request().postData() ?? '';
+      if (route.request().method() === 'POST' && body === `["en","${day.slice(0, 7)}"]`) {
+        asked = true;
+        await held;
+      }
+      await route.continue();
+    });
+    await open(page);
+    await expect.poll(() => asked).toBe(true);
+    return release;
+  };
+
+  const letAdd = await openHeld();
+  await field.getByRole('textbox').fill('Call the printer tomorrow at 10');
+  await page.keyboard.press('Enter');
+  letAdd();
+  await expect(page.getByTestId('my-space-added')).toContainText('Call the printer');
+  await expect(list).toHaveText([/^Call the printer/]);
+
+  const letTick = await openHeld();
+  await list.first().getByRole('checkbox').focus();
+  await page.keyboard.press('Space');
+  letTick();
+  await expect(list).toHaveCount(0);
+  await page.getByTestId('my-space-undo').click();
+  await expect(list).toHaveText([/^Call the printer/]);
+  await expect
+    .poll(async () => (await reminderRows(own)).map((row) => row.state))
+    .toEqual(['PENDING']);
 });
 
 test('someone who may not read posts is not told there are none', async ({ page, isMobile }) => {

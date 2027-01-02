@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { colourBalanceSchema } from '@brandspace/shared';
+import { colourBalanceSchema, imageLayoutsSchema, photoStylesSchema } from '@brandspace/shared';
 
 /**
  * The Content Studio policy, as the service sees it.
@@ -136,6 +136,12 @@ export const contentPolicySchema = z.object({
         .min(1),
     })
     .optional(),
+  /**
+   * PR 4 (D-635) — the photo styles and image layouts Generate offers.
+   * OPTIONAL in the type only, for the same reason as the colour balance.
+   */
+  photoStyles: photoStylesSchema.optional(),
+  imageLayouts: imageLayoutsSchema.optional(),
 });
 
 export type ContentDialect = z.infer<typeof dialectSchema>;

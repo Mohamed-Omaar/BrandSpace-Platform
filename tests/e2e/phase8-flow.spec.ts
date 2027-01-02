@@ -425,6 +425,8 @@ test('7 · a picture is uploaded from the composer into the one library', async 
 test('8 · an image is generated and lands in the Asset Library', async ({ page }) => {
   await enter(page, '/creative');
 
+  // PR 4 (D-635): the Studio opens on a product photo; a free description is "Your words".
+  await page.getByTestId('creative-mode-words').click();
   await page
     .getByTestId('creative-brief')
     .fill(`A single-origin pour over on a pale counter. Journey ${RUN}`);
@@ -843,11 +845,8 @@ test('14 · a learning is proposed and reaches the governed Brand Brain queue', 
   const after = await brandBrainCandidateCount(page);
   expect(after, 'the proposal reached the Brand Brain review queue').toBeGreaterThanOrEqual(before);
   expect(after, 'the review queue holds at least one candidate').toBeGreaterThan(0);
-  // The prototype's banner opens the one review card.
-  await expect(async () => {
-    await page.getByTestId('review-one-by-one').click();
-    await expect(page.getByTestId('intel-card')).toBeVisible({ timeout: 1_000 });
-  }).toPass({ timeout: 20_000 });
+  // The queue shows the facts to review first (D-633).
+  await expect(page.getByTestId('intel-card')).toBeVisible();
 
   /*
    * AND IT IS STILL WAITING FOR A HUMAN. A count alone would not distinguish a
@@ -857,8 +856,8 @@ test('14 · a learning is proposed and reaches the governed Brand Brain queue', 
    * and checks it is sitting there with Reject, and Accept or — where a human
    * fact outranks it (D-65) — the precedence note, still to be decided.
    */
-  const card = page.getByTestId('intel-card').locator('.bsp-bb-rv-body').first();
-  const cardId = (await card.getAttribute('data-testid'))?.replace('intel-', '');
+  const card = page.getByTestId('intel-card').locator('[data-testid^="reject-"]').first();
+  const cardId = (await card.getAttribute('data-testid'))?.replace('reject-', '');
   expect(cardId, 'the queued candidate is on the inbox card').toBeTruthy();
   await expect(page.getByTestId(`reject-${cardId}`)).toBeVisible();
   await expect(
@@ -873,9 +872,6 @@ test('14 · a learning is proposed and reaches the governed Brand Brain queue', 
 async function brandBrainCandidateCount(page: Page): Promise<number> {
   await page.goto(`${DASHBOARD_BASE_URL}/en/brand-brain`);
   await expect(page.getByTestId('brand-brain-tabs')).toBeVisible();
-  // D-468: the prototype draws the To review banner only when something waits.
-  const banner = page.getByTestId('review-inbox-count');
-  if ((await banner.count()) === 0) return 0;
-  const text = await banner.innerText();
+  const text = await page.getByTestId('queue-review').innerText();
   return Number(/\d+/.exec(text)?.[0] ?? '0');
 }

@@ -1,7 +1,7 @@
 'use client';
 
 import { useId, useState } from 'react';
-import { logoColours } from '@brandspace/shared';
+import { logoColours, type ImageLayout, type PhotoStyleChoice } from '@brandspace/shared';
 import type { UploadRules } from '../../../components/upload-rules';
 import {
   UploadFileInput,
@@ -25,6 +25,7 @@ import {
   saveBrandTypographyAction,
   uploadBrandLogoAction,
 } from './look-actions';
+import { ColourPairs, KitLayouts, KitRules, KitStyles, KitTop } from './kit-cards';
 import { MoreDisclosure } from '../../../components/more-disclosure';
 import { PendingWatch } from '../../../components/pending-watch';
 import { LogoAttach } from '../onboarding/logo-attach';
@@ -66,6 +67,12 @@ export interface LookViewData {
     readonly assetId: string | null;
     readonly message: string;
   } | null;
+  /** PR 4 (D-635) — the logo for dark backgrounds, and which one the upload was for. */
+  readonly darkLogo: { readonly assetId: string; readonly url: string | null } | null;
+  readonly pendingSlot: 'main' | 'dark';
+  readonly photoStyles: readonly (PhotoStyleChoice & { readonly on: boolean })[];
+  readonly imageLayouts: readonly ImageLayout[];
+  readonly brandImageRules: readonly string[];
   readonly logoOptions: readonly { readonly id: string; readonly name: string }[];
   readonly slots: Readonly<
     Record<
@@ -140,61 +147,83 @@ export function LookCard({
   look,
   canManage,
   canUpload,
+  canGenerate,
   uploadRefusal = null,
-  children,
 }: {
   locale: string;
   brandId: string;
   look: LookViewData;
   canManage: boolean;
   canUpload: boolean;
+  /** PR 4 — may open Generate (it spends credits). */
+  canGenerate: boolean;
   /** Batch 7 (A3): why the last upload here was refused (`upload-logo`, `add-font`, `replace-font`). */
   uploadRefusal?: { readonly for: string; readonly message: string } | null;
-  /** The Voice card, which the prototype sets between the colours and the fonts. */
-  children?: React.ReactNode;
 }) {
   const t = useT();
   /*
-   * THE PROTOTYPE'S LOOK & VOICE GRID (`Main.dc.html` lines 869–876): Logo and
-   * Colours across the top (its third card, templates, is left out — the
-   * product has no design templates), then Voice, then the fonts, full width.
+   * THE BRAND KIT (PR 4, D-635): the approved demo's page, in its order — the
+   * board, the logos and the colours side by side, the photo styles, then the
+   * image rules and the layouts. The fonts keep their own card under the
+   * colours: the demo draws none, and the product has them.
    */
+  const kit = { locale, brandId, canManage, canGenerate };
   return (
-    <div
-      className="bsp-bb-lookgrid"
-      role="group"
-      data-testid="look-card"
-      aria-label={t('bb.look.title')}
-    >
-      <Logo
-        locale={locale}
-        brandId={brandId}
-        logo={look.logo}
-        pending={look.logoPending}
-        options={look.logoOptions}
-        rules={look.imageRules}
-        refusal={uploadRefusal?.for === 'upload-logo' ? uploadRefusal.message : null}
-        canManage={canManage}
-        canUpload={canManage && canUpload}
-      />
-      <Colours
-        locale={locale}
-        brandId={brandId}
-        palette={look.palette}
-        canManage={canManage}
-        logoUrl={look.logo?.url ?? null}
-      />
-      {children}
+    <div className="bsp-kit" role="group" data-testid="look-card" aria-label={t('bb.look.title')}>
+      <KitTop {...kit} look={look} />
+      <div className="bsp-kit-two">
+        <section className="bsp-card bsp-kit-s" data-testid="look-logos">
+          <div className="bsp-kit-h">
+            <h3>{t('bb.look.logo')}</h3>
+            <span>{t('bb.kit.logoHint')}</span>
+          </div>
+          <div className="bsp-kit-two">
+            {(['main', 'dark'] as const).map((slot) => (
+              <Logo
+                key={slot}
+                slot={slot}
+                locale={locale}
+                brandId={brandId}
+                logo={slot === 'main' ? look.logo : look.darkLogo}
+                pending={look.pendingSlot === slot ? look.logoPending : null}
+                options={look.logoOptions}
+                rules={look.imageRules}
+                refusal={
+                  uploadRefusal?.for === (slot === 'main' ? 'upload-logo' : 'upload-logo-dark')
+                    ? uploadRefusal.message
+                    : null
+                }
+                canManage={canManage}
+                canUpload={canManage && canUpload}
+              />
+            ))}
+          </div>
+        </section>
+        <Colours
+          locale={locale}
+          brandId={brandId}
+          palette={look.palette}
+          canManage={canManage}
+          logoUrl={look.logo?.url ?? null}
+        />
+      </div>
+      <KitStyles {...kit} look={look} />
       <Fonts
         locale={locale}
         brandId={brandId}
         look={look}
         refusal={
-          uploadRefusal && uploadRefusal.for !== 'upload-logo' ? uploadRefusal.message : null
+          uploadRefusal && !uploadRefusal.for.startsWith('upload-logo')
+            ? uploadRefusal.message
+            : null
         }
         canManage={canManage}
         canUpload={canManage && canUpload}
       />
+      <div className="bsp-kit-two">
+        <KitRules {...kit} rules={look.brandImageRules} />
+        <KitLayouts {...kit} look={look} />
+      </div>
     </div>
   );
 }
@@ -300,23 +329,26 @@ function Colours({
       <section
         aria-labelledby={headingId}
         data-testid="look-colours"
-        className="bsp-card bsp-bb-lc bsp-bb-lc-2"
+        className="bsp-card bsp-kit-s"
       >
-        <h5 id={headingId} className="bsp-lbl bsp-bb-lc-t">
-          {t('bb.look.colours')}
-        </h5>
+        <div className="bsp-kit-h">
+          <h3 id={headingId}>{t('bb.look.colours')}</h3>
+          <span>{t('bb.kit.coloursHint')}</span>
+        </div>
         {palette.length === 0 ? (
           <p className="bsp-lk-muted">{t('bb.look.coloursEmpty')}</p>
         ) : (
           <ul className="bsp-lk-swatches">
-            {palette.map((colour) => (
+            {palette.map((colour, index) => (
               <li key={colour} className="bsp-lk-sw" data-testid={`look-swatch-${colour}`}>
                 <SwatchTile colour={colour} />
+                <ColourRole index={index} />
                 <span className="bsp-ltr bsp-lk-hex-t">{colour}</span>
               </li>
             ))}
           </ul>
         )}
+        <ColourPairs palette={palette} />
       </section>
     );
   }
@@ -325,14 +357,11 @@ function Colours({
     setColours((current) => current.map((colour, i) => (i === index ? value : colour)));
 
   return (
-    <section
-      aria-labelledby={headingId}
-      data-testid="look-colours"
-      className="bsp-card bsp-bb-lc bsp-bb-lc-2"
-    >
-      <h5 id={headingId} className="bsp-lbl bsp-bb-lc-t">
-        {t('bb.look.colours')}
-      </h5>
+    <section aria-labelledby={headingId} data-testid="look-colours" className="bsp-card bsp-kit-s">
+      <div className="bsp-kit-h">
+        <h3 id={headingId}>{t('bb.look.colours')}</h3>
+        <span>{t('bb.kit.coloursHint')}</span>
+      </div>
       <form action={saveBrandColoursAction} className="bsp-lk-form" data-testid="look-colours-form">
         <Hidden locale={locale} brandId={brandId} />
         {colours.length === 0 ? <p className="bsp-lk-muted">{t('bb.look.coloursEmpty')}</p> : null}
@@ -354,6 +383,7 @@ function Colours({
                     data-testid={`look-colour-picker-${index}`}
                   />
                 </label>
+                <ColourRole index={index} />
                 <input
                   className="bs-control bsp-ltr bsp-lk-hex"
                   name="colorPalette"
@@ -390,6 +420,7 @@ function Colours({
             </li>
           ) : null}
         </ul>
+        <ColourPairs palette={colours} />
         {/*
           PR C — COLOURS FROM THE LOGO. Read from its pixels in this browser and
           offered; they join the swatches above when added, and are saved only
@@ -452,6 +483,24 @@ function Colours({
   );
 }
 
+/** PR 4 — a colour's role is its place: main, second, accent, then extra ones. */
+function ColourRole({ index }: { readonly index: number }) {
+  const t = useT();
+  return (
+    <b className="bsp-kit-role" data-testid={`look-colour-role-${index}`}>
+      {t(
+        index === 0
+          ? 'creative.balance.main'
+          : index === 1
+            ? 'creative.balance.second'
+            : index === 2
+              ? 'creative.balance.accent'
+              : 'bb.kit.extraColour',
+      )}
+    </b>
+  );
+}
+
 /** A swatch shown, not edited: the saved palette, or a colour suggested from the logo. */
 function SwatchTile({ colour }: { readonly colour: string }) {
   return <span aria-hidden="true" className="bsp-lk-sw-tile" style={{ background: colour }} />;
@@ -460,6 +509,7 @@ function SwatchTile({ colour }: { readonly colour: string }) {
 /* ------------------------------------------------------------------ logo */
 
 function Logo({
+  slot,
   locale,
   brandId,
   logo,
@@ -470,6 +520,8 @@ function Logo({
   canManage,
   canUpload,
 }: {
+  /** PR 4 (D-635) — the main logo, or the one for dark backgrounds. */
+  slot: 'main' | 'dark';
   locale: string;
   brandId: string;
   logo: LookViewData['logo'];
@@ -484,30 +536,34 @@ function Logo({
   const headingId = useId();
   const pickId = useId();
   const [picked, setPicked] = useState<string | null>(null);
+  // The main logo keeps the ids it has always had.
+  const id = slot === 'main' ? 'look-logo' : 'look-logo-dark';
+  const title = t(slot === 'main' ? 'bb.kit.logoMain' : 'bb.kit.logoDark');
   return (
-    <section aria-labelledby={headingId} data-testid="look-logo" className="bsp-card bsp-bb-lc">
+    <section aria-labelledby={headingId} data-testid={id} className="bsp-kit-logo">
       <span className="bsp-lk-head">
-        <h5 id={headingId} className="bsp-lbl bsp-bb-lc-t">
-          {t('bb.look.logo')}
-        </h5>
+        <h4 id={headingId} className="bsp-lbl bsp-bb-lc-t">
+          {title}
+        </h4>
         {canManage && options.length > 0 ? (
           /* The logo from the Asset Library, behind the card's "⋯". */
-          <MoreDisclosure label={t('bb.look.logoFromLibrary')} testId="look-logo-more" align="end">
+          <MoreDisclosure label={t('bb.look.logoFromLibrary')} testId={`${id}-more`} align="end">
             <form
               action={chooseBrandLogoAction}
               className="bsp-lk-form"
-              data-testid="look-logo-choose"
+              data-testid={`${id}-choose`}
             >
               <Hidden locale={locale} brandId={brandId} />
+              <input type="hidden" name="logoSlot" value={slot} />
               <label htmlFor={pickId} className="bsp-lbl">
                 {t('bb.look.logoFromLibrary')}
               </label>
               <select
                 id={pickId}
-                name="primaryLogoAssetId"
+                name={slot === 'main' ? 'primaryLogoAssetId' : 'secondaryLogoAssetId'}
                 className={CONTROL_CLASS}
                 defaultValue={logo?.assetId ?? ''}
-                data-testid="look-logo-select"
+                data-testid={`${id}-select`}
               >
                 <option value="">{t('bb.look.logoNone')}</option>
                 {options.map((option) => (
@@ -518,7 +574,7 @@ function Logo({
               </select>
               <SubmitButton
                 className="bsp-btn bsp-sm bsp-pur bsp-lk-start"
-                data-testid="look-logo-choose-save"
+                data-testid={`${id}-choose-save`}
               >
                 {t('common.save')}
               </SubmitButton>
@@ -527,18 +583,17 @@ function Logo({
         ) : null}
       </span>
       {logo?.url ? (
-        /* The mark on the prototype's two tiles: ink and cream. */
-        <div className="bsp-lk-tiles">
-          <span className="bsp-lk-tile bsp-lk-tile-d">
-            <img src={logo.url} alt={t('bb.look.logoAlt')} data-testid="look-logo-image" />
-          </span>
-          <span className="bsp-lk-tile bsp-lk-tile-l" aria-hidden="true">
-            <img src={logo.url} alt="" />
-          </span>
-        </div>
+        /* On the background it is for. */
+        <span className={`bsp-kit-tile${slot === 'dark' ? ' bsp-kit-tile-d' : ''}`}>
+          <img
+            src={logo.url}
+            alt={slot === 'main' ? t('bb.look.logoAlt') : t('bb.kit.logoDarkAlt')}
+            data-testid={`${id}-image`}
+          />
+        </span>
       ) : pending ? null : (
-        <p className="bsp-lk-muted" data-testid="look-logo-empty">
-          {t('bb.look.logoEmpty')}
+        <p className="bsp-lk-muted" data-testid={`${id}-empty`}>
+          {t(slot === 'main' ? 'bb.look.logoEmpty' : 'bb.kit.logoDarkEmpty')}
         </p>
       )}
       {pending ? (
@@ -550,7 +605,7 @@ function Logo({
         <div
           className="bsp-lk-muted"
           role="status"
-          data-testid="look-logo-state"
+          data-testid={`${id}-state`}
           data-state={pending.state}
         >
           {pending.message}
@@ -563,6 +618,7 @@ function Logo({
               locale={locale}
               brandId={brandId}
               assetId={pending.assetId}
+              slot={slot}
             />
           ) : null}
         </div>
@@ -574,26 +630,27 @@ function Logo({
           locale={locale}
           texts={uploadTexts(t)}
           className="bsp-lk-form"
-          data-testid="look-logo-form"
+          data-testid={`${id}-form`}
         >
           <Hidden locale={locale} brandId={brandId} />
+          <input type="hidden" name="logoSlot" value={slot} />
           <FileButton
-            label={t('bb.look.replace')}
-            testId="look-logo-file"
-            ariaLabel={t('bb.look.logoUpload')}
+            label={t(logo ? 'bb.look.replace' : 'bb.kit.add')}
+            testId={`${id}-file`}
+            ariaLabel={`${t('bb.look.logoUpload')} · ${title}`}
             onPick={setPicked}
           />
           {picked ? (
             <span className="bsp-lk-picked">
               <span className="bsp-ltr bsp-lk-meta">{picked}</span>
-              <UploadSubmitButton className="bsp-btn bsp-sm bsp-pur" data-testid="look-logo-submit">
+              <UploadSubmitButton className="bsp-btn bsp-sm bsp-pur" data-testid={`${id}-submit`}>
                 {t('bb.look.logoReplace')}
               </UploadSubmitButton>
             </span>
           ) : null}
           <UploadRulesLine className="bsp-lk-meta" />
           <UploadStatus
-            testId="look-logo-status"
+            testId={`${id}-status`}
             result={refusal ? { tone: 'error', message: refusal } : null}
           />
         </UploadForm>
@@ -643,14 +700,10 @@ function Fonts({
   };
 
   return (
-    <section
-      aria-labelledby={headingId}
-      data-testid="look-fonts"
-      className="bsp-card bsp-bb-lc bsp-bb-lc-full"
-    >
-      <h5 id={headingId} className="bsp-lbl bsp-bb-lc-t">
-        {t('bb.look.fonts')}
-      </h5>
+    <section aria-labelledby={headingId} data-testid="look-fonts" className="bsp-card bsp-bb-lc">
+      <div className="bsp-kit-h">
+        <h3 id={headingId}>{t('bb.look.fonts')}</h3>
+      </div>
       {refusal ? (
         <span
           role="alert"

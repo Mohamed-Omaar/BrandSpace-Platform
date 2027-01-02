@@ -148,9 +148,14 @@ async function ensureBrandWithKnowledge(page: Page, locale = 'en'): Promise<void
   }
 
   // One fact, in the area a brief about the brand will retrieve against.
-  const card = page.getByTestId('area-card-TONE_OF_VOICE');
-  if (!(await card.isVisible().catch(() => false))) return;
-  await card.click();
+  await page.goto(`${DASHBOARD_BASE_URL}/${locale}/brand-brain?area=TONE_OF_VOICE`);
+  if (
+    !(await page
+      .getByTestId('area-drawer')
+      .isVisible()
+      .catch(() => false))
+  )
+    return;
   const form = page.getByTestId('add-knowledge-form');
   if (!(await form.isVisible().catch(() => false))) {
     await page.keyboard.press('Escape');

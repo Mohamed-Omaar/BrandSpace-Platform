@@ -15,6 +15,15 @@ import type { AiConfiguration, AiConfigurationSource } from './gateway';
  * fresh installation routes nothing and refuses clearly rather than falling
  * over — `resolveRoute` turns that empty payload into "no rule configured".
  */
+const AI_DOMAINS = [
+  'ai.providers',
+  'ai.models',
+  'ai.routing',
+  'ai.capability-routing',
+  'ai.credit-rules',
+  'ai.budgets',
+] as const;
+
 export class ConfigurationAiSource implements AiConfigurationSource {
   readonly #configuration: ConfigurationService;
   readonly #environment: Environment;
@@ -22,6 +31,10 @@ export class ConfigurationAiSource implements AiConfigurationSource {
   constructor(configuration: ConfigurationService, environment: Environment) {
     this.#configuration = configuration;
     this.#environment = environment;
+  }
+
+  refresh(): void {
+    for (const domain of AI_DOMAINS) this.#configuration.invalidateCache(domain, this.#environment);
   }
 
   async load(): Promise<AiConfiguration> {

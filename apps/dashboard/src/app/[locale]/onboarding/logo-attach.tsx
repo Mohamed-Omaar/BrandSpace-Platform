@@ -12,11 +12,14 @@ export function LogoAttach({
   locale,
   brandId,
   assetId,
+  slot,
 }: {
   readonly action: (formData: FormData) => Promise<void>;
   readonly locale: string;
   readonly brandId: string;
   readonly assetId: string;
+  /** PR 4 (D-635) — the logo for dark backgrounds; absent, the main one. */
+  readonly slot?: 'main' | 'dark';
 }) {
   const form = useRef<HTMLFormElement | null>(null);
   const sent = useRef(false);
@@ -30,6 +33,7 @@ export function LogoAttach({
       <input type="hidden" name="locale" value={locale} />
       <input type="hidden" name="brandId" value={brandId} />
       <input type="hidden" name="assetId" value={assetId} />
+      {slot ? <input type="hidden" name="logoSlot" value={slot} /> : null}
     </form>
   );
 }

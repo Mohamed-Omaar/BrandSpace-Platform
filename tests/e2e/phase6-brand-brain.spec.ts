@@ -190,7 +190,9 @@ test.describe('D-294 · the Brand Brain says what it knows', () => {
     const card = page.getByTestId(`intel-${candidateId}`);
     await expect(card).toContainText('From measured performance');
     await expect(page.getByTestId(`intel-evidence-${candidateId}`)).not.toBeEmpty();
-    await expect(page.getByTestId(`intel-confidence-${candidateId}`)).toContainText('72%');
+    // Confidence is in words, never a percentage (D-633).
+    await expect(page.getByTestId(`intel-confidence-${candidateId}`)).toContainText('confidence');
+    await expect(page.getByTestId(`intel-confidence-${candidateId}`)).not.toContainText('%');
     await expect(card).toContainText('may influence future strategy and content suggestions');
   });
 

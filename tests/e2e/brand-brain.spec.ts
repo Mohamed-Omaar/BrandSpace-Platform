@@ -154,23 +154,25 @@ test.describe('Brand Brain screen', () => {
       })
       .toBe(itemsBefore + 1);
 
-    // Ten areas, every one rendered whatever the database holds.
-    await expect(page.getByTestId('area-grid').locator('button')).toHaveCount(10);
+    // Eight areas in three groups, whatever the database holds; tone and the
+    // rules are the Voice tab's (D-633).
+    await expect(page.getByTestId('area-grid').locator('[data-testid^="area-row-"]')).toHaveCount(
+      8,
+    );
   });
 
-  test('the orb renders its nodes as real buttons', async ({ page }) => {
+  test('the orb is one real button (D-633: the areas are the rows below)', async ({ page }) => {
     await openBrandBrain(page);
     await ensureBrand(page);
 
     await expect(page.getByTestId('brand-orb')).toBeVisible();
-    await expect(page.getByTestId('orb-center')).toBeVisible();
-    // Six orbit nodes, each a button — reachable whether or not the canvas
-    // painted a single pixel.
-    await expect(page.getByTestId('orb-node-IDENTITY')).toBeVisible();
-    await expect(page.getByTestId('orb-node-AUDIENCE')).toBeVisible();
+    // Reachable whether or not the canvas painted a single pixel.
+    await expect(page.getByTestId('orb-center')).toHaveAccessibleName(/.+/);
+    await expect(page.getByTestId('area-card-IDENTITY')).toBeVisible();
+    await expect(page.getByTestId('area-card-AUDIENCE')).toBeVisible();
   });
 
-  test('clicking an area card opens the real area in place of the grid', async ({ page }) => {
+  test('"Details and history" opens the real area in place of the rows', async ({ page }) => {
     await openBrandBrain(page);
     await ensureBrand(page);
 
@@ -181,14 +183,6 @@ test.describe('Brand Brain screen', () => {
     await expect(page.getByTestId('area-grid')).toHaveCount(0);
     // Real state, not a placeholder: an area with nothing in it says so.
     await expect(page.getByTestId('drawer-count')).toBeVisible();
-  });
-
-  test('clicking an orb node opens the same area', async ({ page }) => {
-    await openBrandBrain(page);
-    await ensureBrand(page);
-
-    await page.getByTestId('orb-node-AUDIENCE').click();
-    await expect(page.getByTestId('area-drawer')).toBeVisible();
   });
 });
 
@@ -387,16 +381,28 @@ test.describe('Brand Brain asks the Copilot (PR B)', () => {
 });
 
 test.describe('reduced motion', () => {
-  test('the orb still renders its knowledge map with motion reduced', async ({ page }) => {
+  test('the orb is still drawn with motion reduced', async ({ page }) => {
     // Emulated on the page rather than via `test.use`, so the preference is set
     // before the orb mounts and the component sees it on its first effect.
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await openBrandBrain(page);
     await ensureBrand(page);
-    // Reduced motion draws ONE STATIC FRAME rather than hiding the visual:
-    // someone who asked for less motion still gets the map.
+    // Reduced motion draws ONE STATIC FRAME rather than hiding the visual.
     await expect(page.getByTestId('brand-orb')).toBeVisible();
-    await expect(page.getByTestId('orb-node-IDENTITY')).toBeVisible();
+    await expect
+      .poll(() =>
+        page
+          .getByTestId('brand-orb')
+          .locator('canvas')
+          .evaluate((element) => {
+            const canvas = element as HTMLCanvasElement;
+            return canvas
+              .getContext('2d')!
+              .getImageData(0, 0, canvas.width, canvas.height)
+              .data.some((value) => value > 0);
+          }),
+      )
+      .toBe(true);
   });
 });
 

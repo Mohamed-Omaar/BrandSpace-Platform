@@ -299,23 +299,15 @@ test.describe('Round 4 · Gate 2b review — the sections', () => {
     }
   });
 
-  test('4a Look & voice: one field per column, the other language behind the row’s chip', async ({
-    page,
-  }) => {
-    for (const [locale, reader, other] of [
-      ['en', 'en', 'ar'],
-      ['ar', 'ar', 'en'],
-    ] as const) {
-      await page.goto(`${DASHBOARD_BASE_URL}/${locale}/brand-brain?tab=look`);
+  test('4a Voice: one field per column, and no language switch (D-633)', async ({ page }) => {
+    for (const locale of ['en', 'ar'] as const) {
+      await page.goto(`${DASHBOARD_BASE_URL}/${locale}/brand-brain?tab=voice`);
       await expect(page.getByTestId('voice-card')).toBeVisible();
-      for (const row of ['voice-words', 'voice-do-add', 'voice-dont-add']) {
-        await expect(page.getByTestId(`${row}-${reader}`)).toBeVisible();
-        await expect(page.getByTestId(`${row}-${other}`)).toBeHidden();
+      await expect(page.getByTestId(`voice-words-${locale}`)).toBeVisible();
+      for (const row of ['voice-tone', 'voice-do', 'voice-dont']) {
+        // Its language is read from what is typed, so there is one field.
+        await expect(page.getByTestId(`${row}-add`).getByRole('textbox')).toHaveCount(1);
       }
-      // The row's own chip opens the other language for that row only.
-      await page.getByTestId('voice-do-other-language').click();
-      await expect(page.getByTestId(`voice-do-add-${other}`)).toBeVisible();
-      await expect(page.getByTestId(`voice-dont-add-${other}`)).toBeHidden();
     }
   });
 

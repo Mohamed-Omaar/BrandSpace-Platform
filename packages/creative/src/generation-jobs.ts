@@ -1,25 +1,41 @@
 import type { TenantScopedClient } from '@brandspace/database';
 import { writeAuditEvent } from '@brandspace/database';
-import type { ImageQuality } from '@brandspace/ai-gateway';
+import { randomUUID } from 'node:crypto';
+import { isPriceChanged, type ImageQuality } from '@brandspace/ai-gateway';
 import type { AssetActor } from '@brandspace/assets';
 import {
   AppError,
   assertBrandInScope,
+  colourBalanceApplies,
   colourBalanceOf,
   colourBalanceSchema,
-  measuredColourBalanceOf,
   systemClock,
+  IMAGE_BADGE_MAX,
+  IMAGE_PRODUCT_MAX,
+  type BrandCheck,
   type Clock,
   type ColourBalance,
+  type ImageCount,
+  type ImageLayout,
+  type ImageMode,
+  type PhotoStyle,
 } from '@brandspace/shared';
 import { findCreativeFormat } from './formats';
 import {
   CreativeStudioService,
+  creativeAiKey,
   creativeBriefRequired,
   unknownCreativeFormat,
   type BrandIdentityInput,
   type CreativeRun,
 } from './studio';
+import {
+  recentCreativeJobs,
+  viewOf,
+  type CreativeJobView,
+  type JobRow,
+  type RecentCreativeJobs,
+} from './job-view';
 
 /**
  * PR 1 (Images, D-597) — AN IMAGE IS A BACKGROUND JOB.
@@ -52,9 +68,15 @@ import {
  * is READY + CLEAN, then succeeds and attaches; the attach checks READY +
  * CLEAN again in its own transaction. An image the check refuses (quarantined,
  * failed, gone) FAILS the job `image_not_checked` and is attached nowhere.
+ *
+ * CHARGED ONLY IF IT SUCCEEDS (PR 4, D-635). The gateway charges when the model
+ * answers; the logo, the save and the check come after. A job that FAILS after
+ * its charge is owed it back: the same write that marks it FAILED marks the
+ * refund DUE, so no crash can lose one. `finishCreativeRefund` then gives the
+ * credits back through the ledger (idempotent on the charge itself) and marks
+ * it DONE with the amount; the recovery sweep finishes any still DUE, and the
+ * retention purge never deletes a job while it is.
  */
-
-export type CreativeJobStatus = 'QUEUED' | 'RUNNING' | 'SUCCEEDED' | 'FAILED';
 
 /** How many times a job may be claimed before the sweep gives up on it. */
 export const CREATIVE_JOB_MAX_ATTEMPTS = 3;
@@ -79,7 +101,11 @@ export type CreativeJobFailure =
   | 'access_revoked'
   | 'stuck_timeout'
   // The made image did not pass its check (quarantined, failed or gone).
-  | 'image_not_checked';
+  | 'image_not_checked'
+  // PR 4 — the live price rose above the one shown before this image started.
+  | 'price_changed'
+  // PR 4 — the chosen photo style or layout is no longer offered.
+  | 'choice_unavailable';
 
 /**
  * How long ONE run waits for the made image's check before handing the job
@@ -101,24 +127,20 @@ export type CreativeJobFinish =
   /** This run no longer holds the job (finished, or claimed by another run). */
   | { readonly kind: 'lost' };
 
-export interface CreativeJobView {
-  readonly id: string;
-  readonly brandId: string;
-  readonly status: CreativeJobStatus;
-  readonly formatKey: string;
-  readonly contentVariantId: string | null;
-  /** PR B — whether the brand's logo is put on the image, and the headline. */
-  readonly addLogo: boolean;
-  readonly headline: string | null;
-  /** 4b (D-627) — the colour balance asked for, and the one measured on the image. */
-  readonly colourBalance: ColourBalance | null;
-  readonly colourBalanceMeasured: ColourBalance | null;
-  readonly assetId: string | null;
-  readonly attached: boolean;
-  readonly failureReason: string | null;
-  readonly creditsChargedMilli: string | null;
-  readonly createdAt: string;
-  readonly completedAt: string | null;
+/** PR 4 — the photo styles and layouts on offer, from the live `content` settings. */
+export interface OfferedChoices {
+  readonly photoStyles: readonly PhotoStyle[];
+  readonly imageLayouts: readonly ImageLayout[];
+}
+
+/** PR 4 — what Generate asks for beyond the brief. */
+export interface CreativeChoiceInput {
+  readonly mode: ImageMode;
+  readonly product?: string | null | undefined;
+  readonly styleKey?: string | null | undefined;
+  readonly layoutKey?: string | null | undefined;
+  readonly badge?: string | null | undefined;
+  readonly offered: OfferedChoices;
 }
 
 export interface EnqueueCreativeJobInput {
@@ -139,6 +161,10 @@ export interface EnqueueCreativeJobInput {
    * colours should cover. Validated again here (multiples of 5, sum 100).
    */
   readonly colourBalance?: ColourBalance | null | undefined;
+  /** PR 4 — Generate's own choices. Absent: an image asked for elsewhere. */
+  readonly choice?: CreativeChoiceInput | undefined;
+  /** PR 4 — the live price of ONE image that the person was shown. */
+  readonly agreedPriceMilli?: bigint | undefined;
 }
 
 /** PR B — the longest headline drawn on an image (a CHECK holds the same). */
@@ -170,29 +196,89 @@ export function creativeColourBalance(raw: unknown): ColourBalance | null {
   return parsed.data;
 }
 
-interface JobRow {
-  readonly id: string;
-  readonly workspaceId: string;
-  readonly brandId: string;
-  readonly requestedByUserId: string | null;
-  readonly idempotencyKey: string;
-  readonly brief: string;
-  readonly formatKey: string;
-  readonly quality: string | null;
-  readonly contentVariantId: string | null;
-  readonly addLogo: boolean;
-  readonly headline: string | null;
-  /** 4b (D-627) — JSON columns, read through `colourBalanceOf`. */
-  readonly colourBalance?: unknown;
-  readonly colourBalanceMeasured?: unknown;
-  readonly status: string;
-  readonly attempts: number;
-  readonly assetId: string | null;
-  readonly creditsChargedMilli: bigint | null;
-  readonly attachedAt: Date | null;
-  readonly failureReason: string | null;
-  readonly createdAt: Date;
-  readonly completedAt: Date | null;
+interface StoredChoice {
+  readonly mode: ImageMode | null;
+  readonly product: string | null;
+  readonly styleKey: string | null;
+  readonly layoutKey: string | null;
+  readonly badge: string | null;
+}
+
+const NO_CHOICE: StoredChoice = {
+  mode: null,
+  product: null,
+  styleKey: null,
+  layoutKey: null,
+  badge: null,
+};
+
+function shortText(raw: string | null | undefined, max: number, name: string): string | null {
+  const value = (raw ?? '').replace(/\s+/g, ' ').trim();
+  if (value === '') return null;
+  if ([...value].length > max) {
+    throw new AppError('VALIDATION_FAILED', `${name} holds at most ${max} characters.`);
+  }
+  return value;
+}
+
+/**
+ * PR 4 (D-635) — WHAT WAS CHOSEN, CHECKED BEFORE ANYTHING IS WRITTEN. Nothing is
+ * dropped in silence: a choice that does not belong to the mode, a style the
+ * brand turned off, or a colour balance the style does not take is REFUSED, and
+ * the screen never sends one.
+ */
+export function creativeChoice(
+  input: {
+    readonly choice: CreativeChoiceInput;
+    readonly headline: string | null;
+    readonly colourBalance: ColourBalance | null;
+  },
+  stylesOff: readonly string[],
+): StoredChoice {
+  const { choice } = input;
+  const refuse = (message: string, field: string) =>
+    new AppError('VALIDATION_FAILED', message, { field });
+  const product = shortText(choice.product, IMAGE_PRODUCT_MAX, 'The product');
+  const badge = shortText(choice.badge, IMAGE_BADGE_MAX, 'The price or offer');
+  const style = choice.styleKey
+    ? choice.offered.photoStyles.find((entry) => entry.key === choice.styleKey)
+    : undefined;
+  const layout = choice.layoutKey
+    ? choice.offered.imageLayouts.find((entry) => entry.key === choice.layoutKey)
+    : undefined;
+  if (choice.styleKey && (!style || stylesOff.includes(choice.styleKey))) {
+    throw refuse('That photo style is not one this brand uses.', 'styleKey');
+  }
+  if (choice.layoutKey && !layout) throw refuse('That layout is not offered.', 'layoutKey');
+
+  if (choice.mode === 'words') {
+    if (product || style || layout || badge) {
+      throw refuse('"Your words" takes a description, not a product, style or layout.', 'mode');
+    }
+  } else {
+    if (!product) throw refuse('Name the product.', 'product');
+    if (!style) throw refuse('Choose a photo style.', 'styleKey');
+  }
+  if (choice.mode === 'product' && (layout || badge || input.headline)) {
+    throw refuse('A product photo has no headline or price on it.', 'mode');
+  }
+  if (choice.mode === 'offer') {
+    if (!input.headline) throw refuse('Write the headline.', 'headline');
+    if (!layout) throw refuse('Choose a layout.', 'layoutKey');
+    if (layout.kind === 'price-first' && !badge) {
+      throw refuse('This layout needs a price or offer.', 'badge');
+    }
+  }
+  if (input.colourBalance && !colourBalanceApplies({ mode: choice.mode, style: style ?? null })) {
+    throw refuse('The colour balance is not used with this photo style.', 'colourBalance');
+  }
+  return {
+    mode: choice.mode,
+    product,
+    styleKey: style?.key ?? null,
+    layoutKey: layout?.key ?? null,
+    badge,
+  };
 }
 
 function notFound(): AppError {
@@ -200,35 +286,9 @@ function notFound(): AppError {
   return new AppError('NOT_FOUND', 'That item no longer exists.');
 }
 
-export function viewOf(row: JobRow): CreativeJobView {
-  return {
-    id: row.id,
-    brandId: row.brandId,
-    status: row.status as CreativeJobStatus,
-    formatKey: row.formatKey,
-    contentVariantId: row.contentVariantId,
-    addLogo: row.addLogo,
-    headline: row.headline,
-    colourBalance: colourBalanceOf(row.colourBalance ?? null),
-    // Shown only once the image is the person's, like the image itself.
-    colourBalanceMeasured:
-      row.status === 'SUCCEEDED'
-        ? measuredColourBalanceOf(row.colourBalanceMeasured ?? null)
-        : null,
-    // The image is the person's only once the job has SUCCEEDED: a RUNNING job
-    // waiting for the check, or a FAILED one the check refused, names none.
-    assetId: row.status === 'SUCCEEDED' ? row.assetId : null,
-    attached: row.attachedAt !== null,
-    failureReason: row.failureReason,
-    creditsChargedMilli:
-      row.creditsChargedMilli === null ? null : row.creditsChargedMilli.toString(),
-    createdAt: row.createdAt.toISOString(),
-    completedAt: row.completedAt?.toISOString() ?? null,
-  };
-}
-
 /** The reason key a run's error stands for. Never the error's own words. */
 export function failureReasonOf(error: unknown): CreativeJobFailure {
+  if (isPriceChanged(error)) return 'price_changed';
   const code = error instanceof AppError ? error.code : (error as { code?: unknown })?.code;
   switch (code) {
     case 'INSUFFICIENT_CREDITS':
@@ -268,6 +328,60 @@ export class CreativeGenerationJobs {
   async enqueue(
     input: EnqueueCreativeJobInput,
   ): Promise<{ readonly job: CreativeJobView; readonly created: boolean }> {
+    return this.#enqueueOne(input, null);
+  }
+
+  /**
+   * PR 4 (D-635) — ONE PRESS OF GENERATE: 1, 2 or 4 images, EACH ITS OWN JOB with
+   * its own key, so each is made, charged, failed and refunded on its own. They
+   * share a `batchId` only to be shown together. The same press sent again (the
+   * same key) gets the same jobs back, however many were asked for.
+   */
+  async enqueueBatch(
+    input: EnqueueCreativeJobInput,
+    count: ImageCount,
+  ): Promise<{ readonly jobs: readonly CreativeJobView[]; readonly created: boolean }> {
+    const before = await this.batch(input);
+    if (before.length > 0) return { jobs: before, created: false };
+    const batchId = randomUUID();
+    const jobs: CreativeJobView[] = [];
+    for (let index = 0; index < count; index += 1) {
+      const { job } = await this.#enqueueOne(
+        { ...input, idempotencyKey: batchKey(input.idempotencyKey, index) },
+        batchId,
+      );
+      jobs.push(job);
+    }
+    return { jobs, created: true };
+  }
+
+  /** The jobs a press already made, in order; none when it is a new press. */
+  async batch(input: {
+    readonly brandId: string;
+    readonly requestedByUserId: string;
+    readonly idempotencyKey: string;
+  }): Promise<readonly CreativeJobView[]> {
+    const first = await this.#db.creativeGenerationJob.findFirst({
+      where: {
+        workspaceId: this.#workspaceId,
+        idempotencyKey: batchKey(input.idempotencyKey, 0),
+      },
+    });
+    if (!first) return [];
+    if (first.requestedByUserId !== input.requestedByUserId || first.brandId !== input.brandId) {
+      throw notFound();
+    }
+    if (!first.batchId) return [viewOf(first)];
+    const rows = await this.#db.creativeGenerationJob.findMany({
+      where: { workspaceId: this.#workspaceId, batchId: first.batchId },
+    });
+    return inBatchOrder(rows).map(viewOf);
+  }
+
+  async #enqueueOne(
+    input: EnqueueCreativeJobInput,
+    batchId: string | null,
+  ): Promise<{ readonly job: CreativeJobView; readonly created: boolean }> {
     assertBrandInScope(input.brandScope, input.brandId);
     const brief = input.brief.trim();
     if (brief === '') throw creativeBriefRequired();
@@ -290,9 +404,12 @@ export class CreativeGenerationJobs {
 
     const brand = await this.#db.brand.findFirst({
       where: { id: input.brandId, workspaceId: this.#workspaceId, deletedAt: null },
-      select: { id: true },
+      select: { id: true, photoStylesOff: true },
     });
     if (!brand) throw notFound();
+    const choice = input.choice
+      ? creativeChoice({ choice: input.choice, headline, colourBalance }, brand.photoStylesOff)
+      : NO_CHOICE;
 
     if (input.contentVariantId) {
       // The variant must be this brand's, in this workspace. RLS and the
@@ -322,6 +439,8 @@ export class CreativeGenerationJobs {
         addLogo: input.addLogo ?? true,
         headline,
         ...(colourBalance ? { colourBalance: { ...colourBalance } } : {}),
+        ...choice,
+        batchId,
         status: 'QUEUED',
       },
     });
@@ -338,6 +457,15 @@ export class CreativeGenerationJobs {
         ...(row.contentVariantId ? { contentVariantId: row.contentVariantId } : {}),
         // 4b — the split asked for: three numbers, not customer content.
         ...(colourBalance ? { colourBalance: { ...colourBalance } } : {}),
+        // PR 4 — the choices (never the product's name or the badge's words),
+        // and the price the person was shown, which the run holds to.
+        ...(choice.mode ? { mode: choice.mode } : {}),
+        ...(choice.styleKey ? { styleKey: choice.styleKey } : {}),
+        ...(choice.layoutKey ? { layoutKey: choice.layoutKey } : {}),
+        ...(batchId ? { batchId } : {}),
+        ...(input.agreedPriceMilli !== undefined
+          ? { agreedPriceMilli: input.agreedPriceMilli.toString() }
+          : {}),
       },
     });
     return { job: viewOf(row), created: true };
@@ -357,27 +485,8 @@ export class CreativeGenerationJobs {
   }
 
   /** The caller's recent jobs on one brand (the Creative Studio page, the editor). */
-  async recent(input: {
-    readonly userId: string;
-    readonly brandId: string;
-    readonly contentVariantIds?: readonly string[];
-    readonly unfinishedOnly?: boolean;
-    readonly limit?: number;
-  }): Promise<readonly CreativeJobView[]> {
-    const rows = await this.#db.creativeGenerationJob.findMany({
-      where: {
-        workspaceId: this.#workspaceId,
-        brandId: input.brandId,
-        requestedByUserId: input.userId,
-        ...(input.contentVariantIds
-          ? { contentVariantId: { in: [...input.contentVariantIds] } }
-          : {}),
-        ...(input.unfinishedOnly ? { status: { in: ['QUEUED', 'RUNNING'] } } : {}),
-      },
-      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-      take: Math.min(input.limit ?? 10, 50),
-    });
-    return rows.map(viewOf);
+  async recent(input: RecentCreativeJobs): Promise<readonly CreativeJobView[]> {
+    return recentCreativeJobs(this.#db, this.#workspaceId, input);
   }
 
   /**
@@ -419,6 +528,8 @@ export class CreativeGenerationJobs {
       readonly creditsChargedMilli: bigint;
       /** 4b (D-627) — measured on the made image; null records nothing. */
       readonly colourBalanceMeasured?: ColourBalance | null;
+      /** PR 4 — measured while it was put together; null records nothing. */
+      readonly brandCheck?: BrandCheck | null;
     },
   ): Promise<boolean> {
     const mine = {
@@ -427,12 +538,29 @@ export class CreativeGenerationJobs {
       status: 'RUNNING',
       attempts: job.attempts,
     };
+    /*
+     * PR 4 — A REPLAY REPORTS NO CHARGE, because it made none; the image still
+     * cost what its first run was charged. Read from the AI request itself, so a
+     * job finished after a restart does not claim its image was free.
+     */
+    const charge =
+      result.creditsChargedMilli > 0n
+        ? null
+        : await this.#chargeOf(
+            (
+              await this.#db.creativeGenerationJob.findFirst({
+                where: mine,
+                select: { idempotencyKey: true },
+              })
+            )?.idempotencyKey,
+          );
     const recorded = await this.#db.creativeGenerationJob.updateMany({
       where: { ...mine, assetId: null },
       data: {
         assetId: result.assetId,
         ...(result.aiRequestId ? { aiRequestId: result.aiRequestId } : {}),
-        creditsChargedMilli: result.creditsChargedMilli,
+        creditsChargedMilli: charge?.creditsChargedMilli ?? result.creditsChargedMilli,
+        ...(result.brandCheck ? { brandCheck: { ...result.brandCheck } } : {}),
         ...(result.colourBalanceMeasured
           ? { colourBalanceMeasured: { ...result.colourBalanceMeasured } }
           : {}),
@@ -560,19 +688,54 @@ export class CreativeGenerationJobs {
     return { kind: 'done', view: viewOf(done) };
   }
 
-  /** FAILED with a reason key. Only a job not already finished. */
+  /** PR 4 — what the gateway charged for a job's image; null when it charged nothing. */
+  async #chargeOf(
+    idempotencyKey: string | undefined,
+  ): Promise<{ readonly id: string; readonly creditsChargedMilli: bigint } | null> {
+    if (!idempotencyKey) return null;
+    return this.#db.aiRequest.findFirst({
+      where: {
+        workspaceId: this.#workspaceId,
+        idempotencyKey: creativeAiKey(idempotencyKey),
+        status: 'SUCCEEDED',
+        creditsChargedMilli: { gt: 0n },
+      },
+      select: { id: true, creditsChargedMilli: true },
+    });
+  }
+
+  /**
+   * FAILED with a reason key. Only a job not already finished.
+   *
+   * PR 4 (D-635) — IN THE SAME WRITE, THE REFUND IS MARKED DUE when the image had
+   * been charged. The charge is read from the AI request by this job's own key,
+   * whatever the caller knew: a run that lost the image, a restart between the
+   * charge and the save, and a sweep that gives up all find it.
+   */
   async fail(
     job: { readonly id: string; readonly attempts?: number },
     reason: CreativeJobFailure,
   ): Promise<boolean> {
+    const mine = {
+      id: job.id,
+      workspaceId: this.#workspaceId,
+      status: { in: ['QUEUED', 'RUNNING'] },
+      ...(job.attempts === undefined ? {} : { attempts: job.attempts }),
+    };
+    const row = await this.#db.creativeGenerationJob.findFirst({
+      where: mine,
+      select: { idempotencyKey: true },
+    });
+    if (!row) return false;
+    const charge = await this.#chargeOf(row.idempotencyKey);
     const finished = await this.#db.creativeGenerationJob.updateMany({
-      where: {
-        id: job.id,
-        workspaceId: this.#workspaceId,
-        status: { in: ['QUEUED', 'RUNNING'] },
-        ...(job.attempts === undefined ? {} : { attempts: job.attempts }),
+      where: mine,
+      data: {
+        status: 'FAILED',
+        completedAt: this.#clock.now(),
+        failureReason: reason,
+        ...refundDue(charge),
       },
-      data: { status: 'FAILED', completedAt: this.#clock.now(), failureReason: reason },
     });
     if (finished.count !== 1) return false;
     await writeAuditEvent(this.#db, this.#workspaceId, {
@@ -580,9 +743,93 @@ export class CreativeGenerationJobs {
       actorType: 'SYSTEM',
       resourceType: 'CreativeGenerationJob',
       resourceId: job.id,
-      after: { failureReason: reason },
+      after: {
+        failureReason: reason,
+        ...(charge ? { refundDueMilli: charge.creditsChargedMilli.toString() } : {}),
+      },
     });
     return true;
+  }
+
+  /**
+   * PR 4 — A RUN THAT LOST ITS JOB may have been charged after the job was
+   * already given up on. If the job FAILED and nothing is owed yet, owe it now.
+   */
+  async oweLateCharge(jobId: string): Promise<boolean> {
+    const mine = {
+      id: jobId,
+      workspaceId: this.#workspaceId,
+      status: 'FAILED',
+      refundState: null,
+    };
+    const row = await this.#db.creativeGenerationJob.findFirst({
+      where: mine,
+      select: { idempotencyKey: true },
+    });
+    const charge = await this.#chargeOf(row?.idempotencyKey);
+    if (!charge) return false;
+    const owed = await this.#db.creativeGenerationJob.updateMany({
+      where: mine,
+      data: refundDue(charge),
+    });
+    return owed.count === 1;
+  }
+
+  /** PR 4 — the AI request whose charge a failed job is owed, while it is owed. */
+  async refundOwed(jobId: string): Promise<{ readonly aiRequestId: string } | null> {
+    const row = await this.#db.creativeGenerationJob.findFirst({
+      where: { id: jobId, workspaceId: this.#workspaceId, refundState: 'DUE' },
+      select: { aiRequestId: true, idempotencyKey: true },
+    });
+    if (!row) return null;
+    const aiRequestId = row.aiRequestId ?? (await this.#chargeOf(row.idempotencyKey))?.id;
+    return aiRequestId ? { aiRequestId } : null;
+  }
+
+  /** PR 4 — DUE becomes DONE once, with the amount, audited once. */
+  async refundDone(jobId: string, refundedMilli: bigint): Promise<boolean> {
+    const done = await this.#db.creativeGenerationJob.updateMany({
+      where: { id: jobId, workspaceId: this.#workspaceId, refundState: 'DUE' },
+      data: { refundState: 'DONE', creditsRefundedMilli: refundedMilli },
+    });
+    if (done.count !== 1) return false;
+    const row = await this.#db.creativeGenerationJob.findFirstOrThrow({
+      where: { id: jobId, workspaceId: this.#workspaceId },
+      select: { brandId: true, aiRequestId: true, failureReason: true },
+    });
+    await writeAuditEvent(this.#db, this.#workspaceId, {
+      action: 'creative.generation.refunded',
+      actorType: 'SYSTEM',
+      resourceType: 'CreativeGenerationJob',
+      resourceId: jobId,
+      brandId: row.brandId,
+      severity: 'NOTICE',
+      after: {
+        creditsRefundedMilli: refundedMilli.toString(),
+        ...(row.aiRequestId ? { aiRequestId: row.aiRequestId } : {}),
+        ...(row.failureReason ? { failureReason: row.failureReason } : {}),
+      },
+    });
+    return true;
+  }
+
+  /**
+   * PR 4 — the price of one image the person was shown, from the job's own
+   * `queued` record, so a job started later (or again, after a restart) is
+   * still held to it. Undefined: none was shown (an image asked for elsewhere).
+   */
+  async agreedPrice(jobId: string): Promise<bigint | undefined> {
+    const queued = await this.#db.auditEvent.findFirst({
+      where: {
+        workspaceId: this.#workspaceId,
+        action: 'creative.generation.queued',
+        resourceType: 'CreativeGenerationJob',
+        resourceId: jobId,
+      },
+      select: { after: true },
+    });
+    const value = (queued?.after as { agreedPriceMilli?: unknown } | null)?.agreedPriceMilli;
+    return typeof value === 'string' && /^\d+$/.test(value) ? BigInt(value) : undefined;
   }
 
   /**
@@ -590,7 +837,8 @@ export class CreativeGenerationJobs {
    * content, so it is deleted on the same schedule as the workspace's other
    * AI content — `expiryFrom(completedAt)` is `resolveContentExpiry` evaluated
    * from when the job finished. Null keeps it. Unfinished jobs are never
-   * touched; the image and the AI request outlive the job.
+   * touched; the image and the AI request outlive the job. PR 4 — NOR IS A JOB
+   * WHOSE REFUND IS STILL DUE, whatever its age: it is the only record of it.
    */
   async purgeExpired(input: {
     readonly expiryFrom: (finishedAt: Date) => Date | null;
@@ -598,7 +846,11 @@ export class CreativeGenerationJobs {
   }): Promise<number> {
     const now = this.#clock.now();
     const finished = await this.#db.creativeGenerationJob.findMany({
-      where: { workspaceId: this.#workspaceId, status: { in: ['SUCCEEDED', 'FAILED'] } },
+      where: {
+        workspaceId: this.#workspaceId,
+        status: { in: ['SUCCEEDED', 'FAILED'] },
+        ...NOTHING_OWED,
+      },
       select: { id: true, completedAt: true },
       orderBy: [{ completedAt: 'asc' }, { id: 'asc' }],
       take: input.limit,
@@ -611,10 +863,47 @@ export class CreativeGenerationJobs {
       .map((row) => row.id);
     if (due.length === 0) return 0;
     const deleted = await this.#db.creativeGenerationJob.deleteMany({
-      where: { workspaceId: this.#workspaceId, id: { in: due } },
+      where: { workspaceId: this.#workspaceId, id: { in: due }, ...NOTHING_OWED },
     });
     return deleted.count;
   }
+}
+
+/** No refund owed. Spelled out, because `NOT = 'DUE'` is also false for NULL in SQL. */
+const NOTHING_OWED = { OR: [{ refundState: null }, { refundState: 'DONE' }] };
+
+function refundDue(charge: { readonly id: string; readonly creditsChargedMilli: bigint } | null): {
+  refundState?: string;
+  aiRequestId?: string;
+  creditsChargedMilli?: bigint;
+} {
+  return charge
+    ? {
+        refundState: 'DUE',
+        aiRequestId: charge.id,
+        creditsChargedMilli: charge.creditsChargedMilli,
+      }
+    : {};
+}
+
+/** The key of one image of a press. The first keeps the press's own key. */
+export function batchKey(idempotencyKey: string, index: number): string {
+  return index === 0 ? idempotencyKey : `${idempotencyKey}:${index + 1}`;
+}
+
+/** Which image of its press a job is, from its key: 1 for the first. */
+function batchOption(row: { readonly idempotencyKey: string; readonly batchId: string | null }) {
+  const index = row.batchId ? /:([2-4])$/.exec(row.idempotencyKey)?.[1] : undefined;
+  return index ? Number(index) : 1;
+}
+
+/** A batch in the order its images were asked for: the first has the shortest key. */
+function inBatchOrder<T extends { readonly idempotencyKey: string }>(rows: readonly T[]): T[] {
+  return [...rows].sort(
+    (a, b) =>
+      a.idempotencyKey.length - b.idempotencyKey.length ||
+      a.idempotencyKey.localeCompare(b.idempotencyKey),
+  );
 }
 
 /**
@@ -637,6 +926,16 @@ export interface CreativeJobRunHost {
     brandId: string,
   ) => Promise<AssetActor | null>;
   readonly planKey: string | null;
+  /**
+   * PR 4 — give a charge back through the gateway, and say how much of it has
+   * been given back in all (`AiGateway.refundInFull`). Idempotent.
+   */
+  readonly refund: (input: {
+    readonly requestId: string;
+    readonly reason: string;
+  }) => Promise<{ readonly refundedMilli: bigint; readonly chargedMilli: bigint }>;
+  /** PR 4 — the photo styles and layouts on offer now. Needed by Generate's jobs. */
+  readonly offered?: (db: TenantScopedClient) => Promise<OfferedChoices>;
   readonly clock?: Clock;
   /**
    * Waits between looks at the made image's check. The api waits on a timer;
@@ -648,6 +947,35 @@ export interface CreativeJobRunHost {
 }
 
 export type CreativeJobOutcome = 'succeeded' | 'failed' | 'skipped';
+
+/**
+ * PR 4 (D-635) — GIVE BACK WHAT A FAILED IMAGE WAS CHARGED. The ledger's refund
+ * is keyed on the charge, so doing this twice (two replicas, a restart between
+ * the two steps) gives the credits back once; DUE becomes DONE once. A charge
+ * that could not be given back in full stays DUE and throws, for the sweep to
+ * try again and the log to say so.
+ */
+export async function finishCreativeRefund(
+  host: Pick<CreativeJobRunHost, 'workspaceId' | 'inWorkspace' | 'refund' | 'clock'>,
+  jobId: string,
+): Promise<boolean> {
+  const jobs = (db: TenantScopedClient) =>
+    new CreativeGenerationJobs({
+      db,
+      workspaceId: host.workspaceId,
+      ...(host.clock ? { clock: host.clock } : {}),
+    });
+  const owed = await host.inWorkspace((db) => jobs(db).refundOwed(jobId));
+  if (!owed) return false;
+  const given = await host.refund({
+    requestId: owed.aiRequestId,
+    reason: 'creative: the image was not delivered',
+  });
+  if (given.refundedMilli < given.chargedMilli) {
+    throw new Error('The charge of a failed image was not given back in full.');
+  }
+  return host.inWorkspace((db) => jobs(db).refundDone(jobId, given.refundedMilli));
+}
 
 /**
  * RUN ONE JOB. Claim (short transaction), prepare and authorize (short
@@ -671,8 +999,17 @@ export async function runCreativeGenerationJob(
   if (!claimed) return 'skipped';
 
   const failWith = async (reason: CreativeJobFailure): Promise<CreativeJobOutcome> => {
-    await host.inWorkspace((db) => jobs(db).fail(claimed, reason));
+    const failed = await host.inWorkspace((db) => jobs(db).fail(claimed, reason));
+    if (!failed) return lost();
+    await giveBack();
     return 'failed';
+  };
+  // Best effort here: a refund that fails now is still DUE, and the sweep's.
+  const giveBack = () => finishCreativeRefund(host, claimed.id).catch(() => false);
+  /** Another run finished this job. If it gave up, this run's charge is owed back. */
+  const lost = async (): Promise<CreativeJobOutcome> => {
+    if (await host.inWorkspace((db) => jobs(db).oweLateCharge(claimed.id))) await giveBack();
+    return 'skipped';
   };
 
   if (!claimed.requestedByUserId) return failWith('access_revoked');
@@ -682,6 +1019,8 @@ export async function runCreativeGenerationJob(
     .inWorkspace(async (db) => ({
       actor: await host.authorize(db, userId, claimed.brandId),
       identity: await host.identityFor(db, claimed.brandId),
+      agreedPriceMilli: await jobs(db).agreedPrice(claimed.id),
+      offered: claimed.mode && host.offered ? await host.offered(db) : null,
     }))
     .catch(() => null);
   if (!prepared) return failWith('generation_failed');
@@ -689,6 +1028,16 @@ export async function runCreativeGenerationJob(
   if (!prepared.identity) return failWith('not_found');
   const actor = prepared.actor;
   const identity = prepared.identity;
+
+  // PR 4 — the style and the layout as they are configured NOW. One that is no
+  // longer offered is not quietly left out of the image.
+  const style = claimed.styleKey
+    ? prepared.offered?.photoStyles.find((entry) => entry.key === claimed.styleKey)
+    : null;
+  const layout = claimed.layoutKey
+    ? prepared.offered?.imageLayouts.find((entry) => entry.key === claimed.layoutKey)
+    : null;
+  if (style === undefined || layout === undefined) return failWith('choice_unavailable');
 
   try {
     const run: CreativeRun = (fn) => host.inWorkspace(async (db) => fn(await host.studioFor(db)));
@@ -699,7 +1048,23 @@ export async function runCreativeGenerationJob(
       ...(claimed.quality ? { quality: claimed.quality as ImageQuality } : {}),
       identity,
       // PR B — exactly what the person chose when they asked.
-      composition: { addLogo: claimed.addLogo, headline: claimed.headline },
+      composition: {
+        addLogo: claimed.addLogo,
+        headline: claimed.headline,
+        badge: claimed.badge,
+        layout: layout?.kind ?? null,
+      },
+      choice: claimed.mode
+        ? {
+            mode: claimed.mode as ImageMode,
+            product: claimed.product,
+            style,
+            option: batchOption(claimed),
+          }
+        : null,
+      ...(prepared.agreedPriceMilli !== undefined
+        ? { agreedPriceMilli: prepared.agreedPriceMilli }
+        : {}),
       // 4b (D-627) — the balance asked for, if any: the prompt line and the measurement.
       colourBalance: colourBalanceOf(claimed.colourBalance ?? null),
       // THE JOB'S KEY IS THE STUDIO'S: a second run never charges twice.
@@ -714,9 +1079,10 @@ export async function runCreativeGenerationJob(
         aiRequestId: result.aiRequestId,
         creditsChargedMilli: result.creditsChargedMilli,
         colourBalanceMeasured: result.colourBalanceMeasured,
+        brandCheck: result.brandCheck,
       }),
     );
-    if (!recorded) return 'skipped';
+    if (!recorded) return lost();
 
     /*
      * WAIT FOR THE CHECK, with no transaction open. The job stays RUNNING;
@@ -775,6 +1141,27 @@ export async function findStaleCreativeJobs(
     },
     select: { id: true, workspaceId: true, status: true, attempts: true },
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    take: input.limit,
+  });
+}
+
+/**
+ * PR 4 (D-635) — refunds still owed, oldest first, across workspaces: a run that
+ * stopped between failing the job and giving its credits back. Read on the
+ * platform identity; each is then finished inside its own workspace.
+ */
+export async function findDueCreativeRefunds(
+  platform: {
+    readonly creativeGenerationJob: {
+      findMany(args: unknown): Promise<{ id: string; workspaceId: string }[]>;
+    };
+  },
+  input: { readonly limit: number },
+): Promise<readonly { readonly id: string; readonly workspaceId: string }[]> {
+  return platform.creativeGenerationJob.findMany({
+    where: { refundState: 'DUE' },
+    select: { id: true, workspaceId: true },
+    orderBy: [{ completedAt: 'asc' }, { id: 'asc' }],
     take: input.limit,
   });
 }

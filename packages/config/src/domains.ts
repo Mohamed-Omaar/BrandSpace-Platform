@@ -6,6 +6,8 @@ import {
   BUNDLED_FONTS,
   BUNDLED_FONT_KEYS,
   colourBalanceSchema,
+  imageLayoutsSchema,
+  photoStylesSchema,
   contrastIssues,
   themeDocumentSchema,
 } from '@brandspace/shared';
@@ -1332,6 +1334,88 @@ const contentStudioSchema = z.object({
         }),
     })
     .prefault({}),
+  /**
+   * PR 4 (D-635) — THE PHOTO STYLES Generate offers and the Brand kit turns on
+   * and off, in order. The names, descriptions and prompts below were approved
+   * by the owner on 2027-01-02; the activated `content` document replaces them.
+   * A style removed from the list is no longer offered; a style added to it
+   * starts on for every brand. `colourBalance` says whether the colour balance
+   * is offered with it, `sample` which drawn sample its card shows.
+   */
+  photoStyles: photoStylesSchema.prefault([
+    {
+      key: 'morning-light',
+      name: { ar: 'ضوء الصباح', en: 'Morning light' },
+      description: { ar: 'خشب وشمس من الجانب', en: 'Wood and side sunlight' },
+      prompt:
+        'Natural morning light from one side, soft long shadows, a light wooden surface and a plain warm wall. Fresh, calm and real, like a photo taken by a window.',
+      sample: 'window',
+    },
+    {
+      key: 'brand-colour',
+      name: { ar: 'لون العلامة', en: 'Brand colour' },
+      description: { ar: 'خلفية بلونك الأساسي', en: 'Your main colour behind it' },
+      prompt:
+        "A clean studio set with the background and surface in the brand's primary colour. The subject stands on a simple low platform, with soft even light and one or two small details in the accent colour.",
+      colourBalance: true,
+      sample: 'brand',
+    },
+    {
+      key: 'white-studio',
+      name: { ar: 'استوديو أبيض', en: 'White studio' },
+      description: { ar: 'هادئ، لقوائم الطعام والمتاجر', en: 'Quiet, for menus and shops' },
+      prompt:
+        'A white studio background, soft even light and a gentle shadow under the subject. No props. Sharp, true-to-life colour and plenty of empty space.',
+      sample: 'studio',
+    },
+    {
+      key: 'warm-evening',
+      name: { ar: 'مساء دافئ', en: 'Warm evening' },
+      description: { ar: 'إضاءة خافتة للمساء', en: 'Low light, late hours' },
+      prompt:
+        'An evening scene with low warm light, a dark surface and softly blurred lights far behind. The subject is clearly lit and is the brightest thing in the image.',
+      sample: 'evening',
+    },
+    {
+      key: 'saudi-heritage',
+      name: { ar: 'تراث سعودي', en: 'Saudi heritage' },
+      description: { ar: 'أقواس طينية ونقش السدو', en: 'Clay arches and Sadu weave' },
+      prompt:
+        'A setting inspired by traditional Saudi architecture: warm clay walls, a simple arch and a woven textile with a Sadu-style geometric pattern. Respectful and modern, not a costume scene. No people, flags, religious symbols or writing.',
+      sample: 'arch',
+    },
+  ]),
+  /**
+   * PR 4 (D-635) — THE LAYOUTS an offer design is put together with: where the
+   * headline and the price or offer go. `kind` is one of the four the product
+   * can draw; the names, the order and which are offered are configuration.
+   */
+  imageLayouts: imageLayoutsSchema.prefault([
+    {
+      key: 'headline-top',
+      name: { ar: 'العنوان في الأعلى', en: 'Headline on top' },
+      description: { ar: 'العنوان ثم السعر تحته', en: 'The headline, then the price under it' },
+      kind: 'headline-top',
+    },
+    {
+      key: 'corner-badge',
+      name: { ar: 'شارة في الزاوية', en: 'Corner badge' },
+      description: { ar: 'السعر في دائرة كبيرة', en: 'The price in a large circle' },
+      kind: 'corner-badge',
+    },
+    {
+      key: 'colour-strip',
+      name: { ar: 'شريط ملوّن', en: 'Colour strip' },
+      description: { ar: 'شريط بلونك الأساسي في الأسفل', en: 'A strip in your main colour' },
+      kind: 'colour-strip',
+    },
+    {
+      key: 'price-first',
+      name: { ar: 'السعر أولًا', en: 'Price first' },
+      description: { ar: 'السعر كبير والعنوان أصغر', en: 'A large price, a smaller headline' },
+      kind: 'price-first',
+    },
+  ]),
 });
 
 /**

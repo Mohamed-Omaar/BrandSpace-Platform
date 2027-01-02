@@ -21,7 +21,7 @@ for (const locale of ['en', 'ar'] as const) {
     test.setTimeout(90_000);
     const own = await ownWorkspace(`r5-voice-${locale}`);
     await enter(page, own.slug, locale);
-    await page.goto(`${DASHBOARD_BASE_URL}/${locale}/brand-brain?tab=look`);
+    await page.goto(`${DASHBOARD_BASE_URL}/${locale}/brand-brain?tab=voice`);
     const chips = page.getByTestId('voice-words-value').locator('.bsp-chip');
     const [one, two, three] =
       locale === 'ar' ? ['ودود', 'واضح', 'جريء'] : ['warm', 'clear', 'bold'];

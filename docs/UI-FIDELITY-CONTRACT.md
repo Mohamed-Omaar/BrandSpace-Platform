@@ -148,6 +148,9 @@ never has to resolve the live page again or guess which reference is current. Ve
 
 ## 4. Authorised deviations for `/[locale]/brand-brain`
 
+**Replaced by §6.3.93 (D-633).** The page is the owner's design of 2026-12-29 now; what follows is
+kept so earlier decisions stay readable.
+
 Recorded under rule 9. Nothing else deviates.
 
 | Deviation                                                              | Authority       | Reason                                                                                                                                                                                                                                                                                                                                                             |
@@ -2880,10 +2883,63 @@ The reference for three designs, approved by the owner: `brandspace-reference.zi
 
 - **My Space** (`/[locale]/my-space`): `source/my-space/` and `screens/01-*` in the zip. Extends §6.3.91.
 - **Brand Brain** (`/[locale]/brand-brain`): `source/brand-brain/` and `screens/02-*` to `04-*`.
-  Replaces the prototype's composition once its PR merges; until then §4 stands.
+  Built in §6.3.93, which replaces the prototype's composition and §4.
 - **Generate** (`/[locale]/creative`): `source/generate-and-brand-kit/` and `screens/04-*` to `09-*`.
-  Replaces the prototype's composition once its PR merges; until then today's screen stands.
+  Built in §6.3.94, with the Brand kit tab. Replaces the prototype's composition.
 
 **An owner-authorised exception to D-468** for these routes only. Layout and behaviour come from the
 demo; tokens, colours, shadows and formal Arabic stay the product's, and the demo's glass look is not
 taken. What has no real data behind it is left out.
+
+### 6.3.93 Brand Brain: Knowledge and Voice (owner, 2026-12-31, D-633)
+
+An **owner-authorised exception to D-468**, from `source/brand-brain/` and `screens/02-*` to `04-*` of the
+reference in §6.3.92. Layout and behaviour are the demo's; every colour, size, radius and shadow is a
+token the product already had.
+
+- **Tabs row:** the segmented switch (Knowledge, Voice, Brand kit) at the start; "Sources" with its count
+  and "Ask the brand" at the end. Sources is a pressed button over its own region, not a fourth tab.
+- **Top card:** the prototype's small orb, the sentence with the number of facts, a ten-part bar
+  (complete is solid purple, started an empty purple outline, empty a grey track; the started ones are
+  also counted in words), "Add knowledge" and the "⋯" with what the old hero held.
+- **Next up:** one card with a lavender wash. A small purple question, the fact in large type, where it
+  came from and where it goes, then the actions. An approved fact it disagrees with stands in a warning box.
+- **What it knows:** a search box, then three groups of one card each (eight areas; tone and the
+  rules are the Voice tab's). An area is a name column with its
+  state in words and a dot, and its facts beside it. Edit and Archive appear on hover and on keyboard
+  focus; on a phone or a touch screen they are always there.
+- **Voice:** the words that describe us as chips; three equal columns (how we talk, we do, we don't);
+  suggestions from files on a dashed line where they would go.
+- **Phone:** one column. The menu stays inside the screen.
+- **Different from the demo:** no before-and-after example; no percentages; "Approve all", the
+  duplicates card and the evidence behind a suggestion are kept from the page before it; a rule with no
+  side has two answers instead of one.
+- The area view ("Details and history"), Sources and Brand kit keep the prototype's look they had.
+
+Tests: `tests/e2e/brand-brain-knowledge-voice.spec.ts` (both languages, desktop and phone, axe,
+permissions, addresses), `tests/e2e/brand-brain-visual.spec.ts` (geometry),
+`tests/isolation/brand-brain-in-place.test.ts`.
+
+### 6.3.94 The Brand kit and Generate (owner, 2027-01-02, D-635)
+
+An **owner-authorised exception to D-468**, from `source/generate-and-brand-kit/` and `screens/04-*` to
+`09-*` of the reference in §6.3.92. Layout and behaviour are the demo's. Every value is a token the
+product already had; `packages/ui/src/studio.css` names each by its job.
+
+- **Generate:** the 392px panel beside the results, one column on a phone. In the panel: the three ways
+  as the segmented switch, the product, the style tiles (4:5, a purple ring on the chosen one), the
+  offer's headline, price and layouts, the sizes as four buttons drawn in their own shape, quality, the
+  lavender "from your Brand kit" box, the number of images, and Generate with the price on it.
+- **Results:** a grid (two across; four for tall sizes), a moving placeholder for each image being made,
+  and one that failed says why in its own square. Opening one shows it large with its actions, the brand
+  check and the other sizes. Under the grid: earlier images and "From your plan".
+- **Brand kit:** the board with "Generate from this kit"; logos and colours side by side; styles with a
+  switch each; fonts; image rules; layouts that open Generate on them.
+- **Drawn samples:** styles and layouts are small SVG drawings in the brand's own colours, not photos.
+- **Different from the demo:** no glass; the logo at the bottom right; our own colour roles; the fonts
+  card, quality and colour balance, which the demo does not draw; no percentage, Like, "Improve wording"
+  or Save. The full list is in D-635.
+
+Tests: `tests/e2e/pr-4-generate.spec.ts` (both languages, desktop and phone, axe),
+`tests/e2e/prototype-v90-phase2c2.spec.ts` (logo, colours and fonts) and
+`tests/e2e/d627-colour-balance.spec.ts`.

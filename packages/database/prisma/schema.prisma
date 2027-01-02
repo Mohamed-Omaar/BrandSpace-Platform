@@ -1906,13 +1906,18 @@ model Brand {
   primaryGoalKey String?
 
   /// Brand kit. Structured, and validated at the boundary rather than trusted.
-  colorPalette  Json?
-  typography    Json?
-  voiceProfile  Json?
+  colorPalette   Json?
+  typography     Json?
+  voiceProfile   Json?
   /// 4b (D-627) — the brand's default colour balance of its first three palette
   /// colours, `{ main, second, accent }` in percent (multiples of 5, sum 100;
   /// CHECK `brand_colourBalance_valid`). Null: the platform default applies.
-  colourBalance Json?
+  colourBalance  Json?
+  /// PR 4 (D-635) — the photo styles this brand turned OFF, by key. A style
+  /// added to the configuration later starts on.
+  photoStylesOff String[] @default([])
+  /// PR 4 (D-635) — the brand's image rules, sent with every image (at most 10).
+  imageRules     String[] @default([])
 
   /// THE CANONICAL IDENTITY ASSETS (D-193).
   ///
@@ -6872,6 +6877,21 @@ model CreativeGenerationJob {
   attachedAt            DateTime? @db.Timestamptz(6)
   /// A stable reason key the dashboard translates; never a provider's words.
   failureReason         String?
+  /// PR 4 (D-635) — what was chosen in Generate; null for an image asked for
+  /// elsewhere. `mode` is `product` | `offer` | `words` (CHECK).
+  mode                  String?
+  product               String?
+  styleKey              String?
+  layoutKey             String?
+  badge                 String?
+  /// PR 4 — the 1, 2 or 4 images of one press share it, so they show as one group.
+  batchId               String?   @db.Uuid
+  /// PR 4 — what was measured while the logo and headline were placed.
+  brandCheck            Json?
+  /// PR 4 — `DUE`: a failed image was charged and is owed back; `DONE`: given
+  /// back, `creditsRefundedMilli` says how much (CHECK-constrained).
+  refundState           String?
+  creditsRefundedMilli  BigInt?
   createdAt             DateTime  @default(now()) @db.Timestamptz(6)
   startedAt             DateTime? @db.Timestamptz(6)
   completedAt           DateTime? @db.Timestamptz(6)

@@ -17,6 +17,7 @@ import {
   platformRoleClient,
   type IsolationFixtures,
 } from './fixtures';
+import { localDaysAhead } from './helpers/days-ahead';
 
 /**
  * D-569 (Studio review, owner decision 1) — A CHANNEL THAT NEEDS MEDIA NEVER
@@ -34,7 +35,7 @@ let fixtures: IsolationFixtures;
 let publishing: ActivatedConfig;
 
 const contentPolicy = parseContentPolicy(parseConfigPayload('content', {}));
-const FUTURE = `${new Date().getUTCFullYear() + 1}-07-20T09:00`;
+const FUTURE = localDaysAhead(180, '09:00');
 
 beforeAll(async () => {
   app = appRoleClient();

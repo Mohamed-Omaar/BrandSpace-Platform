@@ -22,10 +22,31 @@ export interface ToastMessage {
 
 export const TOAST_EVENT = 'brandspace:toast';
 
-/** Shows `toast` in the page's host, replacing whatever it was showing. */
+/** The last toast no host was there to take, and the page it was raised on. */
+let waiting: { readonly toast: ToastMessage; readonly page: string } | null = null;
+
+const pageNow = () => `${window.location.pathname}${window.location.search}`;
+
+/**
+ * Shows `toast` in the page's host, replacing whatever it was showing.
+ *
+ * THE HOST CAN BE LATER THAN THE PAGE. It hydrates in its own Suspense
+ * boundary, and React holds that back while a server action is running, so a
+ * page that asks the server for something as it opens (My Space, for another
+ * month) works before its host listens. A toast raised then waits for the host.
+ */
 export function showToast(toast: ToastMessage): void {
   if (typeof window === 'undefined') return;
-  window.dispatchEvent(new CustomEvent<ToastMessage>(TOAST_EVENT, { detail: toast }));
+  const event = new CustomEvent<ToastMessage>(TOAST_EVENT, { detail: toast, cancelable: true });
+  // A host takes it with `preventDefault`, which makes this `false`.
+  waiting = window.dispatchEvent(event) ? { toast, page: pageNow() } : null;
+}
+
+/** The toast that waited for a host, once; none if the reader has left its page. */
+export function takeWaitingToast(): ToastMessage | null {
+  const held = waiting;
+  waiting = null;
+  return held && held.page === pageNow() ? held.toast : null;
 }
 
 /**

@@ -91,7 +91,8 @@ describe('nothing AI-only is drawn while no AI task can run (must-check 3, Q9)',
     // PR B (D-594) — no chat tab at all; asking is the Copilot's.
     expect(view).not.toContain("id: 'chat'");
     expect(view).toContain('const chatOff = !permissions.chat;');
-    expect(view).toContain('onOpenChat={chatOff ? null : () => openChat(null)}');
+    // D-633 — the small orb and the "Add knowledge" menu ask through the same one.
+    expect(view).toContain('onAsk={chatOff ? null : () => openChat(null)}');
     expect(view).toMatch(
       /\{chatOff \? null : \(\s*<button[\s\S]*?data-testid="brand-brain-ask-brand"/,
     );
@@ -109,7 +110,6 @@ describe('nothing AI-only is drawn while no AI task can run (must-check 3, Q9)',
         'intelligence.emptyBodyManual',
         'hint.brainNoChat',
         'hint.strategyNoAi',
-        'bb.orbHintNoChat',
       ] as const) {
         const text = (messages[locale] as Record<string, string>)[key];
         expect(text, `${locale} ${key}`).toBeTruthy();
@@ -207,8 +207,8 @@ describe('small defects the walk found', () => {
   it('Brand Brain promises no AI writing, and Performance shows no red badge, on the beta', () => {
     const page = read('apps/dashboard/src/app/[locale]/brand-brain/page.tsx');
     expect(page).toContain("t(aiAny ? 'bb.pageSub' : 'bb.pageSubNoAi')");
-    const view = read('apps/dashboard/src/app/[locale]/brand-brain/brand-brain-view.tsx');
-    expect(view).toContain("t(permissions.aiOff === true ? 'bb.leadNoAi' : 'bb.lead')");
+    const top = read('apps/dashboard/src/app/[locale]/brand-brain/knowledge-top.tsx');
+    expect(top).toContain("t(permissions.aiOff === true ? 'bb.leadNoAi' : 'bb.lead')");
     for (const locale of ['en', 'ar'] as const) {
       for (const key of ['bb.pageSubNoAi', 'bb.leadNoAi'] as const) {
         const text = (messages[locale] as Record<string, string>)[key];

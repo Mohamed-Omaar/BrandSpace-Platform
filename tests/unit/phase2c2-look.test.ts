@@ -126,22 +126,30 @@ describe('the permission gate — brand.manage, before anything is read', () => 
     ].map((match) => match[1]!);
     expect(exported.sort()).toEqual([
       'addBrandFontAction',
+      // PR 4 (D-635): the image rules and the photo styles.
+      'addBrandImageRuleAction',
       // Batch 7 PR C (2c): the logo slot attaches a file once its scan passes.
       'attachBrandLogoAction',
       'chooseBrandLogoAction',
       'removeBrandFontAction',
+      'removeBrandImageRuleAction',
       'renameBrandFontAction',
       'replaceBrandFontAction',
       'saveBrandColoursAction',
       'saveBrandTypographyAction',
+      'setBrandPhotoStyleAction',
       'uploadBrandLogoAction',
     ]);
     for (const name of exported) {
       const start = actions.indexOf(`export async function ${name}(`);
       const next = actions.indexOf('export async function', start + 1);
       const body = actions.slice(start, next === -1 ? undefined : next);
-      expect(body, name).toMatch(/await begin\(formData\)/);
+      // The kit's three small changes share one writer, which begins the same way.
+      expect(body, name).toMatch(/await (begin\(formData\)|changeKit\(formData, )/);
     }
+    const writer = actions.slice(actions.indexOf('async function changeKit('));
+    expect(writer.indexOf('await begin(formData)')).toBeGreaterThan(0);
+    expect(writer.indexOf('await begin(formData)')).toBeLessThan(writer.indexOf('db.brand'));
   });
 
   it('the controls are offered only with brand.manage (and uploads only with assets.upload)', () => {

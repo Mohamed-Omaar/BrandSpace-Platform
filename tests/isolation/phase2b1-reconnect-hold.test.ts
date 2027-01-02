@@ -21,6 +21,7 @@ import {
   FIXTURE_SOCIAL_KEK,
   type IsolationFixtures,
 } from './fixtures';
+import { localDaysAhead } from './helpers/days-ahead';
 
 /**
  * PROTOTYPE v94 PHASE 2B-1, ITEM 5 — Q9: AN EXPIRED CHANNEL WAITS, THE REST
@@ -461,7 +462,7 @@ describe('D-332 · an explicit Retry never publishes late', () => {
 
 describe('Q9 · scheduling refuses a channel whose every account was revoked', () => {
   const contentPolicy = parseContentPolicy(parseConfigPayload('content', {}));
-  const localTime = `${new Date().getUTCFullYear() + 1}-07-20T09:00`;
+  const localTime = localDaysAhead(180, '09:00');
 
   async function tryToSchedule(xStatus: 'NEEDS_REAUTH' | 'REVOKED') {
     const q9 = await world(xStatus);

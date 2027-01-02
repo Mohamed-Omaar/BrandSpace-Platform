@@ -15,6 +15,7 @@ import {
   type IsolationFixtures,
   OPEN_CHANNEL_GATE,
 } from './fixtures';
+import { localDaysAhead } from './helpers/days-ahead';
 
 /**
  * The corrective pass's four behavioural findings, against a REAL PostgreSQL:
@@ -404,7 +405,7 @@ describe('the calendar and the approval cannot diverge', () => {
     consume: async () => true,
     refund: async () => {},
   };
-  const futureLocalTime = `${new Date().getUTCFullYear() + 1}-07-20T09:00`;
+  const futureLocalTime = localDaysAhead(180, '09:00');
 
   function schedule() {
     return withWorkspace(

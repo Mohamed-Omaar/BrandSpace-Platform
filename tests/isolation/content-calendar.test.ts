@@ -17,6 +17,7 @@ import {
   type IsolationFixtures,
   OPEN_CHANNEL_GATE,
 } from './fixtures';
+import { nineWhenUtcIs } from './helpers/days-ahead';
 
 /**
  * The Content Calendar against a real PostgreSQL and the REAL usage service —
@@ -300,20 +301,22 @@ describe('AC-14.3 — the local time is right in another zone, and across a DST 
   it('a workspace in a DST zone keeps the wall-clock it chose on both sides of a transition', async () => {
     /*
      * THE CRITERION'S HARD HALF. New York is UTC-5 in winter and UTC-4 in
-     * summer. A customer who schedules 09:00 in January and 09:00 in July means
+     * summer. A customer who schedules 09:00 in winter and 09:00 in summer means
      * 09:00 both times — and the two slots are therefore a DIFFERENT number of
      * hours from UTC. A single stored timestamp cannot express that; the intent
      * plus the zone can.
      */
     const winterItem = await makeDraft('Winter post');
     const summerItem = await makeDraft('Summer post');
-    const year = new Date().getUTCFullYear() + 1;
+    // 14:00Z in winter (EST, -5), 13:00Z in summer (EDT, -4).
+    const inWinter = nineWhenUtcIs(14, 'America/New_York');
+    const inSummer = nineWhenUtcIs(13, 'America/New_York');
 
     const winter = await inA(
       (calendar) =>
         calendar.schedule({
           contentItemId: winterItem,
-          localTime: `${year}-01-15T09:00`,
+          localTime: inWinter,
           ...actor(),
         }),
       'America/New_York',
@@ -322,18 +325,14 @@ describe('AC-14.3 — the local time is right in another zone, and across a DST 
       (calendar) =>
         calendar.schedule({
           contentItemId: summerItem,
-          localTime: `${year}-07-15T09:00`,
+          localTime: inSummer,
           ...actor(),
         }),
       'America/New_York',
     );
 
-    expect(formatLocalTime(winter.slot.scheduledAtUtc, 'America/New_York')).toBe(
-      `${year}-01-15T09:00`,
-    );
-    expect(formatLocalTime(summer.slot.scheduledAtUtc, 'America/New_York')).toBe(
-      `${year}-07-15T09:00`,
-    );
+    expect(formatLocalTime(winter.slot.scheduledAtUtc, 'America/New_York')).toBe(inWinter);
+    expect(formatLocalTime(summer.slot.scheduledAtUtc, 'America/New_York')).toBe(inSummer);
 
     // 14:00Z in winter (EST, -5) and 13:00Z in summer (EDT, -4). Different
     // instants for the same wall-clock — which is exactly right.

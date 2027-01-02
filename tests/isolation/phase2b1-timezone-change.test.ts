@@ -14,6 +14,7 @@ import {
   timezoneChangeEffects,
 } from '@brandspace/content';
 import { appRoleClient, platformRoleClient, OPEN_CHANNEL_GATE } from './fixtures';
+import { localDaysAhead } from './helpers/days-ahead';
 
 /**
  * PROTOTYPE v94 PHASE 2B-1, ITEM 7 — G5 / Q22: A TIME-ZONE CHANGE KEEPS EVERY
@@ -334,7 +335,7 @@ describe('G5 / Q22 · a post sent back to PLANNED goes out again only by being r
       }),
     );
     const consumed: string[] = [];
-    const localTime = `${new Date().getUTCFullYear() + 1}-03-10T10:00`;
+    const localTime = localDaysAhead(180, '10:00');
     const view = await inTenant(w.workspaceId, (db) =>
       new ContentCalendarService({
         channelGate: OPEN_CHANNEL_GATE,

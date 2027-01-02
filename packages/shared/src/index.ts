@@ -26,3 +26,4 @@ export * from './theme';
 export * from './ttl-cache';
 export * from './logo-colours';
 export * from './colour-balance';
+export * from './image-options';

@@ -141,6 +141,13 @@ export default async function AiRequestPage({
             label={isArabic ? 'الأرصدة المخصومة' : 'Credits charged'}
             value={credits(detail.creditsChargedMilli)}
           />
+          {detail.creditsRefundedMilli > 0n ? (
+            /* PR 4 (D-635): charged, then given back. The cost below was still ours. */
+            <Row
+              label={isArabic ? 'الأرصدة المُعادة' : 'Credits refunded'}
+              value={credits(detail.creditsRefundedMilli)}
+            />
+          ) : null}
           <Row
             label={isArabic ? 'تكلفة المزود' : 'Provider cost'}
             value={`${cost(detail.providerCostMicroMinor)} ${detail.currency}`}

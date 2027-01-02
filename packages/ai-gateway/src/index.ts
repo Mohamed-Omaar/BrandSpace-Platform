@@ -139,7 +139,7 @@ export {
   operatorFailureReason,
   purgeExpiredOutputs,
 } from './gateway';
-export { AiGateway } from './gateway';
+export { AiGateway, PRICE_CHANGED, isPriceChanged, priceChanged } from './gateway';
 export type {
   AiConfiguration,
   AiQuote,
@@ -189,6 +189,7 @@ export { aiAvailability, aiAvailableFor } from './availability';
 
 export {
   AI_PAGE_SIZES,
+  AI_REFUND_WINDOW_DAYS,
   AI_USAGE_READ_PERMISSION,
   AiUsageExplorer,
   DEFAULT_AI_PAGE_SIZE,

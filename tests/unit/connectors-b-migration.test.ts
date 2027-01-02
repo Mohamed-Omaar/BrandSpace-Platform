@@ -149,7 +149,7 @@ describe('connectors B · B2 and B3 — one concurrent index each, nothing else'
 
 describe('connectors B · order', () => {
   it('the three come directly after connectors A, in order, and only the AI apps migrations and the D-573 ceiling follow', () => {
-    expect(EXPECTED_MIGRATIONS.slice(-24)).toEqual([
+    expect(EXPECTED_MIGRATIONS.slice(-25)).toEqual([
       '20261021090000_connectors_a_handles_and_subjects',
       B1,
       B2,
@@ -190,6 +190,8 @@ describe('connectors B · order', () => {
       '20261227090000_my_space_projects_habits',
       // My Space (D-632): project pictures and repeating reminders.
       '20261229090000_my_space_pictures_repeats',
+      // PR 4 (D-635): the Brand kit and Generate.
+      '20261230090000_brand_kit_generate',
     ]);
   });
 });

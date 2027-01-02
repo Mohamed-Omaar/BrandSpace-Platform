@@ -244,3 +244,17 @@ export function untilReadable(colour: string, background: string, ratio: number)
   }
   return best;
 }
+
+/**
+ * Whether white and near-black text can be read on a colour (WCAG 2.2 AA for
+ * text, 4.5:1). Null when the colour does not parse.
+ */
+export function textReadableOn(
+  colour: string,
+): { readonly white: boolean; readonly black: boolean } | null {
+  if (!parseColour(colour)) return null;
+  return {
+    white: contrastOf('#ffffff', colour) >= 4.5,
+    black: contrastOf('#111114', colour) >= 4.5,
+  };
+}

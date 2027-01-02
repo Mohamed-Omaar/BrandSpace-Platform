@@ -108,6 +108,8 @@ function freshBrief(): string {
  * image cannot be generated the test fails and quotes the screen's own words.
  */
 async function generateOnce(page: Page): Promise<void> {
+  // PR 4 (D-635): the Studio opens on a product photo; a free description is "Your words".
+  await page.getByTestId('creative-mode-words').click();
   await page.getByTestId('creative-brief').fill(freshBrief());
   await page.getByTestId('creative-generate').click();
 

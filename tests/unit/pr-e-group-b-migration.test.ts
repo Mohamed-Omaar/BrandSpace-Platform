@@ -68,7 +68,7 @@ describe('PR E — the Group B fields', () => {
   });
 
   it('comes directly after batch 7 PR C, and only connectors A and B, the AI apps migrations and the D-573 ceiling follow it', () => {
-    expect(EXPECTED_MIGRATIONS.slice(-26)).toEqual([
+    expect(EXPECTED_MIGRATIONS.slice(-27)).toEqual([
       '20261016090000_content_item_publish_time',
       NAME,
       '20261021090000_connectors_a_handles_and_subjects',
@@ -112,6 +112,8 @@ describe('PR E — the Group B fields', () => {
       '20261227090000_my_space_projects_habits',
       // My Space (D-632): project pictures and repeating reminders.
       '20261229090000_my_space_pictures_repeats',
+      // PR 4 (D-635): the Brand kit and Generate.
+      '20261230090000_brand_kit_generate',
     ]);
   });
 });
