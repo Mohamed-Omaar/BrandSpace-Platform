@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { DASHBOARD_BASE_URL } from './apps';
+import { answered } from './copilot-answered';
 import { scaled } from './scale';
 import { E2E_VISUAL_FILE, type E2eVisualFixture } from './env';
 
@@ -331,7 +332,6 @@ test.describe('the orb centre asks the Copilot (the chat card is retired)', () =
       `What is our tone of voice? (${Date.now()})`,
       `And our positioning? (${Date.now()})`,
     ]) {
-      const answered = await drawer.getByTestId('copilot-message-assistant').count();
       await expect
         .poll(
           async () => {
@@ -342,11 +342,7 @@ test.describe('the orb centre asks the Copilot (the chat card is retired)', () =
         )
         .toBe(true);
       await drawer.getByTestId('copilot-propose').click();
-      await expect
-        .poll(async () => drawer.getByTestId('copilot-message-assistant').count(), {
-          timeout: 30_000,
-        })
-        .toBeGreaterThan(answered);
+      await answered(drawer, question);
     }
     const viewport = page.viewportSize();
     const panel = await drawer.boundingBox();

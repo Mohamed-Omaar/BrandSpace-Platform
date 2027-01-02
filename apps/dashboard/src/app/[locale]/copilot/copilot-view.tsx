@@ -428,22 +428,37 @@ export function CopilotView({
     return opened.sessionId;
   };
 
-  const load = useCallback(async (id: string): Promise<void> => {
+  /** The saved conversation, or null when it cannot be read. */
+  const readSaved = async (id: string): Promise<readonly HistoryRow[] | null> => {
     const page = (await post('/api/copilot/conversation', { sessionId: id, limit: 200 })) as {
       messages?: readonly HistoryRow[];
     };
-    if (page.messages) {
-      setHistory(page.messages);
+    return page.messages ?? null;
+  };
+
+  /** Reads the saved conversation, which then stands for what was sent here. */
+  const load = useCallback(async (id: string): Promise<void> => {
+    const rows = await readSaved(id);
+    if (rows) {
+      setHistory(rows);
       setMessages([]);
     }
     // `post` is stable for the life of the view.
   }, []);
 
+  /*
+   * THE FIRST READ GOES ABOVE WHAT WAS SENT MEANWHILE. On a slow connection the
+   * person can send before the saved conversation arrives, and it used to
+   * replace their message on the screen. It no longer does, and the message
+   * leaves for the server only after it, so it is never in both.
+   */
+  const firstRead = useRef<Promise<void>>(Promise.resolve());
   useEffect(() => {
-    void (async () => {
+    firstRead.current = (async () => {
       const id = await openSession();
-      if (id) await load(id);
-    })();
+      const rows = id ? await readSaved(id) : null;
+      if (rows) setHistory(rows);
+    })().catch(() => undefined);
     // Opened once per view: the brand is fixed for the visit (D-190).
   }, []);
 
@@ -635,6 +650,11 @@ export function CopilotView({
       setRequest('');
       setChatImages([]);
 
+      await firstRead.current;
+      if (controller.signal.aborted) {
+        stopped = true;
+        return;
+      }
       let response: Response;
       try {
         response = await fetch('/api/copilot/stream', {
@@ -749,7 +769,29 @@ export function CopilotView({
         if (controller.signal.aborted) stopped = true;
       }
       if (!finished && controller.signal.aborted) stopped = true;
-      if (finished) await load(active);
+      if (finished || (!stopped && !failed)) {
+        const saved = await readSaved(active).catch(() => null);
+        const [asked, answer] = saved?.slice(-2) ?? [];
+        if (
+          saved &&
+          (finished || (asked?.body?.trim() === sent.trim() && answer?.role === 'ASSISTANT'))
+        ) {
+          setHistory(saved);
+          setMessages([]);
+        } else if (finished) {
+          // Answered and saved, but it could not be read back: keep what arrived.
+          const arrived = streamedRef.current;
+          setMessages((current) => [
+            ...current,
+            { id: `a-${current.length}`, author: 'assistant', text: arrived },
+          ]);
+        } else {
+          // The connection dropped before the end was heard, and this answer
+          // was not saved: say so, and keep the words that arrived (below).
+          failed = true;
+          setErrorCode('INTERNAL');
+        }
+      }
     } finally {
       if (stopped) {
         setMessages((current) => [
