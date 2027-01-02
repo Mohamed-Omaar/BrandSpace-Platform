@@ -126,7 +126,8 @@ test.describe('Round 4 · Gate 2b — the NOT PORTED pages', () => {
       'data-font-family',
       `bsf-${value.replace(/^catalogue:/, '')}`,
     );
-    // The brand templates card is left out.
-    await expect(page.getByText(/templates/i)).toHaveCount(0);
+    // The templates card stands since PR 4 (D-635); managing them is left out.
+    await expect(page.getByRole('heading', { name: 'Templates', exact: true })).toBeVisible();
+    await expect(page.getByText(/manage templates/i)).toHaveCount(0);
   });
 });

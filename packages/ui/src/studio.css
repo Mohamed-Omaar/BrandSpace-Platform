@@ -793,6 +793,7 @@ a.bsp-kit-style:hover b {
 }
 .bsp-kit-add {
   display: flex;
+  align-items: center;
   gap: var(--bsp-px-8);
 }
 .bsp-kit-add > .bs-control {
