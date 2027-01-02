@@ -41,14 +41,7 @@ async function fresh(page: Page, locale: 'en' | 'ar') {
     });
   });
   await enter(page, world.slug, locale);
-  // The page loads the saved conversation once it opens, and that load
-  // replaces what is on screen: send only after it, so it cannot clear the
-  // turn under test.
-  const loaded = page.waitForResponse(
-    (response) => response.url().includes('/api/copilot/conversation') && response.ok(),
-  );
   await page.goto(`${DASHBOARD_BASE_URL}/${locale}/copilot`);
-  await loaded;
 }
 
 async function send(page: Page, text: string): Promise<void> {

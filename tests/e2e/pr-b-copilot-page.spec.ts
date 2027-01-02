@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { DASHBOARD_BASE_URL } from './apps';
+import { answered } from './copilot-answered';
 import { signIn } from './own-workspace';
 
 /**
@@ -21,7 +22,6 @@ import { signIn } from './own-workspace';
  */
 
 async function send(page: Page, text: string): Promise<void> {
-  const before = await page.getByTestId('copilot-message-assistant').count();
   await expect
     .poll(async () => {
       await page.getByTestId('copilot-request').fill(text);
@@ -29,9 +29,7 @@ async function send(page: Page, text: string): Promise<void> {
     })
     .toBe(true);
   await page.getByTestId('copilot-request').press('Enter');
-  await expect
-    .poll(async () => page.getByTestId('copilot-message-assistant').count(), { timeout: 60_000 })
-    .toBeGreaterThan(before);
+  await answered(page, text);
 }
 
 /** The composer is on screen, at the bottom, under the whole conversation. */
