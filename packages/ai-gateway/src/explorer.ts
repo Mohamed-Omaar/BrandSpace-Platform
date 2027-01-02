@@ -85,6 +85,8 @@ export interface AiRequestDetail extends AiRequestListItem {
   /** Audit-safe metadata about the input. Never the prompt itself (§11). */
   readonly inputSummary: unknown;
   readonly ledger: readonly AiLedgerEntry[];
+  /** PR 4 (D-635) — what was given back of the charge, from the credit ledger. */
+  readonly creditsRefundedMilli: bigint;
 }
 
 export interface AiLedgerEntry {
@@ -116,6 +118,37 @@ export interface AiUsageRollupRow {
   readonly creditsChargedMilli: bigint;
   readonly providerCostMicroMinor: bigint;
 }
+
+/**
+ * PR 4 (D-635) — A CHARGE GIVEN BACK because what it paid for was lost after
+ * the provider made it. The customer paid nothing; the provider was still paid,
+ * and that is the cost of it to the platform.
+ */
+export interface AiRefund {
+  readonly requestId: string;
+  readonly workspaceId: string;
+  readonly taskKey: string;
+  readonly modelKey: string | null;
+  readonly refundedAt: Date;
+  readonly creditsRefundedMilli: bigint;
+  readonly providerCostMicroMinor: bigint;
+  readonly currency: string;
+}
+
+export interface AiRefundReport {
+  readonly since: Date;
+  /** How many requests in the window, and what they came to, over ALL of them. */
+  readonly count: number;
+  readonly creditsRefundedMilli: bigint;
+  readonly providerCosts: readonly { readonly currency: string; readonly microMinor: bigint }[];
+  /** The newest of them; `count` says how many there are. */
+  readonly latest: readonly AiRefund[];
+}
+
+export const AI_REFUND_WINDOW_DAYS = 30;
+const AI_REFUNDS_SHOWN = 25;
+/** Reservation ids per query, well under PostgreSQL's parameter limit. */
+const REFUND_CHUNK = 5_000;
 
 export interface AiUsageExplorerOptions {
   readonly prisma: PrismaClient;
@@ -218,6 +251,16 @@ export class AiUsageExplorer {
       include: { ledger: { orderBy: [{ occurredAt: 'asc' }, { id: 'asc' }] } },
     });
     if (!row) throw new AppError('NOT_FOUND', 'AI request not found.');
+    const refunded = row.creditReservationId
+      ? await this.#prisma.creditTransaction.aggregate({
+          where: {
+            workspaceId: row.workspaceId,
+            reservationId: row.creditReservationId,
+            type: 'REFUND',
+          },
+          _sum: { amountMilliCredits: true },
+        })
+      : null;
 
     return {
       id: row.id,
@@ -233,6 +276,7 @@ export class AiUsageExplorer {
       providerErrorCode: row.providerErrorCode,
       failureReason: row.failureReason,
       creditsChargedMilli: row.creditsChargedMilli,
+      creditsRefundedMilli: refunded?._sum.amountMilliCredits ?? 0n,
       creditsReservedMilli: row.creditsReservedMilli,
       providerCostMicroMinor: row.providerCostMicroMinor,
       promptTokens: row.promptTokens,
@@ -307,6 +351,70 @@ export class AiUsageExplorer {
             : Number(b.creditsChargedMilli - a.creditsChargedMilli),
         )
     );
+  }
+
+  /**
+   * PR 4 (D-635) — what was refunded in the last 30 days, and what it cost us.
+   * The credits come from the credit ledger's own REFUND rows and the cost from
+   * the AI request each one paid for; a refund of anything else is not counted.
+   */
+  async refunds(actor: AiExplorerActor): Promise<AiRefundReport> {
+    this.#authorize(actor);
+    const since = new Date(this.#clock.now().getTime() - AI_REFUND_WINDOW_DAYS * 86_400_000);
+    const given = await this.#prisma.creditTransaction.groupBy({
+      by: ['reservationId'],
+      where: { type: 'REFUND', reservationId: { not: null }, occurredAt: { gte: since } },
+      _sum: { amountMilliCredits: true },
+      _max: { occurredAt: true },
+    });
+    const byReservation = new Map(given.map((row) => [row.reservationId!, row]));
+    const ids = [...byReservation.keys()];
+    const found: AiRefund[] = [];
+    for (let at = 0; at < ids.length; at += REFUND_CHUNK) {
+      const requests = await this.#prisma.aiRequest.findMany({
+        where: { creditReservationId: { in: ids.slice(at, at + REFUND_CHUNK) } },
+        select: {
+          id: true,
+          workspaceId: true,
+          taskKey: true,
+          resolvedModelKey: true,
+          creditReservationId: true,
+          providerCostMicroMinor: true,
+          currency: true,
+        },
+      });
+      for (const request of requests) {
+        const row = byReservation.get(request.creditReservationId!)!;
+        found.push({
+          requestId: request.id,
+          workspaceId: request.workspaceId,
+          taskKey: request.taskKey,
+          modelKey: request.resolvedModelKey,
+          refundedAt: row._max.occurredAt ?? since,
+          creditsRefundedMilli: row._sum.amountMilliCredits ?? 0n,
+          providerCostMicroMinor: request.providerCostMicroMinor,
+          currency: request.currency,
+        });
+      }
+    }
+    found.sort(
+      (a, b) =>
+        b.refundedAt.getTime() - a.refundedAt.getTime() || a.requestId.localeCompare(b.requestId),
+    );
+    const costs = new Map<string, bigint>();
+    for (const refund of found) {
+      costs.set(
+        refund.currency,
+        (costs.get(refund.currency) ?? 0n) + refund.providerCostMicroMinor,
+      );
+    }
+    return {
+      since,
+      count: found.length,
+      creditsRefundedMilli: found.reduce((sum, refund) => sum + refund.creditsRefundedMilli, 0n),
+      providerCosts: [...costs].map(([currency, microMinor]) => ({ currency, microMinor })),
+      latest: found.slice(0, AI_REFUNDS_SHOWN),
+    };
   }
 
   /**

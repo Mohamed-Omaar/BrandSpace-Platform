@@ -4261,9 +4261,9 @@ export const en = {
   'creative.balance.hiddenWords':
     'Colour balance works only with “Your words”. It is not used for this image, and your choice is kept.',
   'creative.count': 'Number of images',
-  'creative.price.each': '{price} credits per image. You pay only for the images you get.',
+  'creative.price.each': 'Credits per image: {price}. You pay only for the images you get.',
   'creative.price.changed':
-    'The price is now {price} credits per image. No credits were used. Press Generate to accept the new price.',
+    'The price has changed. Credits per image: {price}. No credits were used. Press Generate to accept the new price.',
   'creative.price.unknown': 'The price could not be shown, so nothing was started. Try again.',
   'creative.credits.some': 'Your credits cover {covered} of the {count} images.',
   'creative.credits.instead': 'Make {count} instead',
@@ -4291,9 +4291,9 @@ export const en = {
   'creative.check.readable': 'The words on the image are readable',
   'creative.check.hardToRead': 'The words may be hard to read on this image',
   'creative.refund.done':
-    'The image could not be finished after it was paid for, so {credits} credits were given back.',
+    'The image could not be finished after it was paid for. Credits given back: {credits}.',
   'creative.refund.due':
-    'The image could not be finished after it was paid for. {credits} credits are being given back.',
+    'The image could not be finished after it was paid for. Credits on their way back: {credits}.',
   'creative.job.failed.price_changed':
     'The price went up before this image started, so it was stopped. No credits were used. Check the new price and try again.',
   'creative.job.failed.choice_unavailable':
@@ -4312,8 +4312,9 @@ export const en = {
   'creative.generate': 'Generate',
   'creative.generating': 'Generating…',
   'creative.costUnit': 'credits',
+  'creative.costUnitOne': 'credit',
   'creative.result': 'Result',
-  'creative.resultEmpty': 'Nothing generated yet. Write a description and choose a format.',
+  'creative.resultEmpty': 'No images yet. Choose a product and a style, and they will show here.',
   'creative.enlarge': 'View the image larger',
   'creative.openInLibrary': 'Open in the library',
   'creative.useInContent': 'Use it in a post',

@@ -133,6 +133,8 @@ test('from the Creative Studio: ask, leave, come back — the result is shown', 
   await page.goto(`${DASHBOARD_BASE_URL}/en/creative`);
   await expect(page.getByTestId('creative-studio')).toBeVisible();
   const brief = `A warm flat white on a wooden counter, ${randomUUID()}`;
+  // PR 4 (D-635): the Studio opens on a product photo; a free description is "Your words".
+  await page.getByTestId('creative-mode-words').click();
   await page.getByTestId('creative-brief').fill(brief);
   const answered = page.waitForResponse(
     (response) =>

@@ -70,6 +70,8 @@ for (const locale of ['en', 'ar'] as const) {
     await expect(page.getByTestId('creative-studio')).toBeVisible();
     await slowJobAnswers(page);
 
+    // PR 4 (D-635): the Studio opens on a product photo; a free description is "Your words".
+    await page.getByTestId('creative-mode-words').click();
     await page
       .getByTestId('creative-brief')
       .fill(`A ceramic mug in morning light, ${randomUUID()}`);

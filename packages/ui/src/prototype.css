@@ -6011,19 +6011,6 @@ span.bsp-cal-hol {
 
 /* Generate: `grid-template-columns: minmax(0, 1fr) 360px; gap: 16px;
    align-items: start`; the brief card `padding: 18px 20px; gap: 14px`. */
-.bsp-gen {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) var(--bsp-px-360);
-  gap: var(--bsp-px-16);
-  align-items: start;
-}
-.bsp-card.bsp-gen-form {
-  padding: var(--bsp-px-18) var(--bsp-px-20);
-  display: flex;
-  flex-direction: column;
-  gap: var(--bsp-px-14);
-  min-width: 0;
-}
 .bsp-gen-label {
   font-size: var(--bsp-fs-13);
   font-weight: 700;
@@ -6079,9 +6066,6 @@ span.bsp-cal-hol {
 .bsp-gen-identity > summary:hover {
   text-decoration: underline;
 }
-.bsp-btn.bsp-gen-go {
-  align-self: flex-start;
-}
 .bsp-gen-cost {
   opacity: 0.75;
 }
@@ -6094,13 +6078,6 @@ span.bsp-cal-hol {
   font-weight: 600;
 }
 /* The result: `padding: 16px; gap: 12px`. */
-.bsp-card.bsp-gen-result {
-  padding: var(--bsp-px-16);
-  display: flex;
-  flex-direction: column;
-  gap: var(--bsp-px-12);
-  min-width: 0;
-}
 .bsp-gen-frame {
   position: relative;
   border-radius: calc(var(--bsp-px-14) * var(--bs-radius-scale));
@@ -6157,11 +6134,6 @@ span.bsp-cal-hol {
   position: absolute;
   top: var(--bsp-px-8);
   inset-inline-start: var(--bsp-px-8);
-}
-.bsp-gen-acts {
-  display: flex;
-  gap: var(--bsp-px-8);
-  flex-wrap: wrap;
 }
 /* No result: `border: 1.5px dashed #d8d8de; border-radius: 14px;
    padding: 30px 16px; text-align: center; font-size: 13px; color: #6a6a72`. */
@@ -7590,11 +7562,6 @@ button.bsp-chip.bsp-bb-q {
 /* Look & voice: `grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px`,
    each card `padding: 18px; gap: 12px`; Voice and the fonts `grid-column:
    1 / -1`. Colours spans the templates card's place (left out). */
-.bsp-bb-lookgrid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--bsp-px-14);
-}
 .bsp-card.bsp-bb-lc {
   padding: var(--bsp-px-18);
   display: flex;
@@ -7602,15 +7569,8 @@ button.bsp-chip.bsp-bb-q {
   gap: var(--bsp-px-12);
   min-inline-size: 0;
 }
-.bsp-card.bsp-bb-lc-2 {
-  grid-column: span 2;
-}
 .bsp-bb-lc input[type='file'] {
   max-inline-size: 100%;
-}
-.bsp-card.bsp-bb-lc-full {
-  grid-column: 1 / -1;
-  gap: var(--bsp-px-14);
 }
 .bsp-bb-lc-t {
   margin: 0;
@@ -7968,9 +7928,6 @@ button.bsp-chip.bsp-bb-q {
 @media (max-width: 1099.98px) {
   .bsp-bb-acols {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .bsp-bb-lookgrid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
@@ -11363,29 +11320,6 @@ img.bsp-pf-art {
   justify-content: space-between;
   gap: var(--bsp-px-8);
 }
-.bsp-lk-tiles {
-  display: flex;
-  gap: var(--bsp-px-10);
-}
-.bsp-lk-tile {
-  width: var(--bsp-px-72);
-  height: var(--bsp-px-72);
-  border-radius: calc(var(--bsp-px-18) * var(--bs-radius-scale));
-  display: grid;
-  place-items: center;
-  overflow: hidden;
-}
-.bsp-lk-tile-d {
-  background: var(--bs-text-primary);
-}
-.bsp-lk-tile-l {
-  background: var(--bs-lit-fff4c7);
-}
-.bsp-lk-tile > img {
-  max-width: 78%;
-  max-height: 78%;
-  object-fit: contain;
-}
 /* The file button: `label.btn.sm.sec` over a transparent file input. */
 .bsp-btn.bsp-lk-file {
   position: relative;
@@ -13440,8 +13374,7 @@ img.bsp-pf-art {
   .bsp-med-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
-  .bsp-card.bsp-med-sto,
-  .bsp-gen {
+  .bsp-card.bsp-med-sto {
     grid-template-columns: minmax(0, 1fr);
   }
   .bsp-med-kinds {
@@ -13452,12 +13385,8 @@ img.bsp-pf-art {
 /* Brand Brain below 768px: the product's phone layout — the areas two
    across, one column for everything else, the chat a little shorter. */
 @media (max-width: 767.98px) {
-  .bsp-bb-lookgrid,
   .bsp-bb-add-grid {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .bsp-card.bsp-bb-lc-2 {
-    grid-column: auto;
   }
   .bsp-card.bsp-bb-ahead {
     flex-direction: column;

@@ -116,6 +116,8 @@ test.describe('PR A2 — the five-step AI smoke (fake provider)', () => {
       await page.goto(`${DASHBOARD_BASE_URL}/en/creative`);
       // A brief of this run's own: the double draws the same picture for the
       // same brief, and the library refuses a byte-identical second copy.
+      // PR 4 (D-635): the Studio opens on a product photo; a free description is "Your words".
+      await page.getByTestId('creative-mode-words').click();
       await page
         .getByTestId('creative-brief')
         .fill(`A ceramic cup on a pale counter (${quality}, ${randomUUID().slice(0, 8)}).`);

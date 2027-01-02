@@ -728,6 +728,17 @@ sequenceDiagram
 - Image generation itself is a background job (`creative_generation_job`); see
   `docs/DATABASE.md` §23.
 
+### 13.6 The price agreed to, and refunds (PR 4, D-635)
+
+- A quote can be read `fresh`, past the configuration cache. A request may carry `agreedPriceMilli`, the
+  price the person saw; when the live price differs the gateway reserves nothing, calls no provider and
+  answers `PRICE_CHANGED`.
+- `refundInFull` gives back a settled charge and answers with the total given back so far, read from the
+  ledger, so a caller that crashed between the refund and recording it still records the right amount. The
+  refund's key comes from the charge row: a second call moves nothing.
+- The provider was still paid. The usage explorer's `refunds` counts the last 30 days and adds up that
+  cost; the request inspector shows "Credits refunded" beside what was charged.
+
 ## 14. Brand Brain Retrieval and Write-Back
 
 > **NON-NEGOTIABLE PRINCIPLE (D-63, D-64).**

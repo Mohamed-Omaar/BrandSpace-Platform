@@ -13,7 +13,7 @@ import {
   buttonClass,
   StateMessage,
 } from '@brandspace/ui';
-import { AI_TASK_KEYS, DEFAULT_AI_PAGE_SIZE } from '@brandspace/ai-gateway';
+import { AI_REFUND_WINDOW_DAYS, AI_TASK_KEYS, DEFAULT_AI_PAGE_SIZE } from '@brandspace/ai-gateway';
 import {
   getAiUsageExplorer,
   requirePageActor,
@@ -83,10 +83,15 @@ export default async function AiUsagePage({
     pageSize: Number.isNaN(requestedSize) ? DEFAULT_AI_PAGE_SIZE : requestedSize,
   });
 
-  const [byModel, leaks] = await Promise.all([
+  const [byModel, leaks, refunds] = await Promise.all([
     explorer.rollup(serviceActor(actor), 'modelKey', {}),
     explorer.leakCount(serviceActor(actor)),
+    explorer.refunds(serviceActor(actor)),
   ]);
+
+  const refundCost =
+    refunds.providerCosts.map((row) => `${cost(row.microMinor)} ${row.currency}`).join(' + ') ||
+    '0';
 
   const hrefWith = (changes: Record<string, string | number | undefined>): string => {
     const next = new URLSearchParams();
@@ -160,6 +165,43 @@ export default async function AiUsagePage({
               ))}
             </DataTable>
           )}
+        </Card>
+
+        {/*
+          PR 4 (D-635) — REFUNDS, AND WHAT THEY COST US. An image that was made
+          and then lost is free for the customer, and not for the platform.
+        */}
+        <Card testId="ai-refunds">
+          <p data-testid="ai-refund-total" role="status">
+            {isArabic
+              ? `أرصدة أُعيدت خلال آخر ${AI_REFUND_WINDOW_DAYS} يومًا: ${credits(refunds.creditsRefundedMilli)} عن ${refunds.count} من الطلبات. تكلفتها علينا: ${refundCost}`
+              : `Credits refunded in the last ${AI_REFUND_WINDOW_DAYS} days: ${credits(refunds.creditsRefundedMilli)} for ${refunds.count} requests. What they cost us: ${refundCost}`}
+          </p>
+          {refunds.latest.length > 0 ? (
+            <DataTable
+              headers={[
+                isArabic ? 'المهمة' : 'Task',
+                isArabic ? 'النموذج' : 'Model',
+                isArabic ? 'الأرصدة المُعادة' : 'Credits refunded',
+                isArabic ? 'تكلفة المزود' : 'Provider cost',
+                isArabic ? 'التاريخ' : 'When',
+              ]}
+              caption={isArabic ? 'أحدث الأرصدة المُعادة' : 'Latest refunds'}
+              testId="ai-refund-table"
+            >
+              {refunds.latest.map((row) => (
+                <tr key={row.requestId} data-testid={`ai-refund-${row.requestId}`}>
+                  <Cell>
+                    <Link href={`/${locale}/console/ai-usage/${row.requestId}`}>{row.taskKey}</Link>
+                  </Cell>
+                  <Cell>{row.modelKey ?? '—'}</Cell>
+                  <Cell>{credits(row.creditsRefundedMilli)}</Cell>
+                  <Cell>{`${cost(row.providerCostMicroMinor)} ${row.currency}`}</Cell>
+                  <Cell>{row.refundedAt.toISOString().slice(0, 19).replace('T', ' ')}</Cell>
+                </tr>
+              ))}
+            </DataTable>
+          ) : null}
         </Card>
 
         <Card testId="ai-requests">

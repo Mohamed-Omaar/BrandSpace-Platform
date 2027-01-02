@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { formatCredits as formatCreditDisplay } from '../../../server/composer-editor';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
-import { AssetMedia, SegmentPill, WorkingStatus } from '@brandspace/ui';
+import { AssetMedia, SegmentPill, WorkingStatus, prefersReducedMotion } from '@brandspace/ui';
 import {
   finished,
   useCreativeJobs,
@@ -283,7 +283,10 @@ export function CreativeStudioView({
 
   // ----------------------------------------------------------- the price ---
   const [price, setPrice] = useState<Price | null>(null);
+  /** A price is on its way: Generate waits for it, so none is agreed to unseen. */
+  const [pricing, setPricing] = useState(true);
   const newest = useRef(0);
+  const lastPrice = useRef<Price | null>(null);
   /*
    * THE LIVE PRICE OF ONE IMAGE of this size and quality, and how many the
    * credits cover. A quote reserves nothing. A later question's answer always
@@ -292,6 +295,7 @@ export function CreativeStudioView({
   const quote = useCallback(
     async (format: string, chosen: Quality, images: ImageCount): Promise<Price | null> => {
       const turn = ++newest.current;
+      setPricing(true);
       const found = await post('quote', { formatKey: format, quality: chosen, count: images }).then(
         (payload): Price | null =>
           typeof payload['estimateMilli'] === 'string'
@@ -306,10 +310,21 @@ export function CreativeStudioView({
         // no price on the button, pressing it asks again and says so.
         () => null,
       );
-      if (turn === newest.current) setPrice(found);
+      if (turn === newest.current) {
+        const before = lastPrice.current;
+        lastPrice.current = found;
+        setPrice(found);
+        setPricing(false);
+        // The same size and quality, at another price than the one on the screen: say so.
+        if (found && before && found.of === before.of && found.each !== before.each) {
+          setNotice(
+            t('creative.price.changed').replace('{price}', formatCredits(found.each, locale)),
+          );
+        }
+      }
       return found;
     },
-    [post],
+    [post, t, locale],
   );
   useEffect(() => {
     void quote(formatKey, quality, count);
@@ -329,6 +344,10 @@ export function CreativeStudioView({
 
   const shown = price && price.of === `${formatKey}:${quality}` ? price : null;
   const short = shown !== null && shown.covered < count;
+  /** What this press costs: the live price of one, times the images asked for. */
+  const total = shown
+    ? formatCredits((BigInt(shown.each) * BigInt(count)).toString(), locale)
+    : null;
 
   // ------------------------------------------------------------ generate ---
   const say = (key: MessageKey, values: Readonly<Record<string, string>> = {}) =>
@@ -395,7 +414,10 @@ export function CreativeStudioView({
         setRunIds(jobs);
         setOpen(null);
         requestAnimationFrame(() =>
-          resultsRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }),
+          resultsRef.current?.scrollIntoView({
+            block: 'nearest',
+            behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+          }),
         );
       }
     } catch (error: unknown) {
@@ -705,6 +727,7 @@ export function CreativeStudioView({
                     <button
                       key={entry.key}
                       type="button"
+                      className="bsp-gs-tile"
                       aria-pressed={entry.key === styleKey}
                       title={entry.description[language]}
                       onClick={() => setStyleKey(entry.key)}
@@ -764,6 +787,7 @@ export function CreativeStudioView({
                     <button
                       key={entry.key}
                       type="button"
+                      className="bsp-gs-tile"
                       aria-pressed={entry.key === layoutKey}
                       title={entry.description[language]}
                       onClick={() => setLayoutKey(entry.key)}
@@ -833,6 +857,7 @@ export function CreativeStudioView({
                 <button
                   key={format.key}
                   type="button"
+                  className="bsp-gs-size"
                   aria-pressed={format.key === formatKey}
                   title={format.size}
                   data-value={format.key}
@@ -1020,7 +1045,7 @@ export function CreativeStudioView({
           <button
             type="button"
             className="bsp-btn bsp-pur bsp-gs-go"
-            disabled={busy || missing !== null || short}
+            disabled={busy || missing !== null || short || (pricing && shown === null)}
             onClick={() => void generate(ask, count)}
             aria-describedby={`${fieldId}-price-note`}
             data-testid="creative-generate"
@@ -1028,8 +1053,7 @@ export function CreativeStudioView({
             {busy ? t('creative.generating') : t('creative.generate')}
             {shown !== null && !busy ? (
               <span className="bsp-gen-cost" data-testid="creative-estimate">
-                <bdi>{formatCredits((BigInt(shown.each) * BigInt(count)).toString(), locale)}</bdi>{' '}
-                {t('creative.costUnit')}
+                <bdi>{total}</bdi> {t(total === '1' ? 'creative.costUnitOne' : 'creative.costUnit')}
               </span>
             ) : null}
           </button>
@@ -1190,7 +1214,13 @@ function Tile({
       ) : (
         <p className="bsp-gen-scanning">{t('creative.scanning')}</p>
       )}
-      <button type="button" aria-label={label} onClick={onOpen} data-testid={`${testId}-open`} />
+      <button
+        type="button"
+        className="bsp-gs-openit"
+        aria-label={label}
+        onClick={onOpen}
+        data-testid={`${testId}-open`}
+      />
       {useHref ? (
         <Link href={useHref} className="bsp-gs-bar" data-testid={`${testId}-use`}>
           {t('creative.useInContent')}

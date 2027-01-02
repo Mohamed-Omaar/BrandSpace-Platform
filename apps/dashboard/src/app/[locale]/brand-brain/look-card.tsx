@@ -701,9 +701,9 @@ function Fonts({
 
   return (
     <section aria-labelledby={headingId} data-testid="look-fonts" className="bsp-card bsp-bb-lc">
-      <h5 id={headingId} className="bsp-lbl bsp-bb-lc-t">
-        {t('bb.look.fonts')}
-      </h5>
+      <div className="bsp-kit-h">
+        <h3 id={headingId}>{t('bb.look.fonts')}</h3>
+      </div>
       {refusal ? (
         <span
           role="alert"

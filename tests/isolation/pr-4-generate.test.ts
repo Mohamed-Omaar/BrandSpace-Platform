@@ -2,7 +2,13 @@ import { randomUUID } from 'node:crypto';
 import type { PrismaClient } from '@prisma/client';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { withWorkspace, type TenantScopedClient } from '@brandspace/database';
-import { AiGateway, MockProviderAdapter, type AiConfiguration } from '@brandspace/ai-gateway';
+import {
+  AI_USAGE_READ_PERMISSION,
+  AiUsageExplorer,
+  AiGateway,
+  MockProviderAdapter,
+  type AiConfiguration,
+} from '@brandspace/ai-gateway';
 import {
   AssetProcessingService,
   AssetUploadService,
@@ -468,6 +474,26 @@ describe('PR 4 · 2. never charged twice, never refunded twice', () => {
     expect(await ledgerOf(job.id)).toEqual({ charged: [-400n], refunded: [400n] });
     expect(await jobRow(job.id)).toMatchObject({ refundState: 'DONE', attempts: 2 });
     expect(await balance()).toBe(before);
+
+    // The Control Center shows it: the credits given back, and what it cost us.
+    const explorer = new AiUsageExplorer({ prisma: platform });
+    const operator = {
+      platformUserId: crypto.randomUUID(),
+      permissionKeys: [AI_USAGE_READ_PERMISSION],
+    };
+    const request = await platform.aiRequest.findUniqueOrThrow({
+      where: { idempotencyKey: `creative-studio:${(await jobRow(job.id)).idempotencyKey}` },
+    });
+    const report = await explorer.refunds(operator);
+    expect(report.latest.find((row) => row.requestId === request.id)).toMatchObject({
+      creditsRefundedMilli: 400n,
+      providerCostMicroMinor: request.providerCostMicroMinor,
+    });
+    expect(report.count).toBeGreaterThanOrEqual(report.latest.length);
+    expect((await explorer.request(operator, request.id)).creditsRefundedMilli).toBe(400n);
+    await expect(explorer.refunds({ ...operator, permissionKeys: [] })).rejects.toMatchObject({
+      code: 'FORBIDDEN',
+    });
   });
 
   it('a crash after the save: the image is kept, charged once, and says what it cost', async () => {

@@ -73,6 +73,9 @@ async function openStudio(page: Page, brandId: string, locale: 'en' | 'ar'): Pro
   await useBrand(page, customer.workspaceId, brandId);
   await page.goto(`${DASHBOARD_BASE_URL}/${locale}/creative`);
   await expect(page.getByTestId('creative-studio')).toBeVisible();
+  // PR 4 (D-635): the Studio opens on a product photo; the balance belongs to
+  // "Brand colour" and to "Your words", the free description these tests use.
+  await page.getByTestId('creative-mode-words').click();
 }
 
 /** The three slider values as shown, in role order. */
@@ -256,6 +259,7 @@ for (const locale of ['en', 'ar'] as const) {
     await expect(save).toBeDisabled();
 
     await page.reload();
+    await page.getByTestId('creative-mode-words').click();
     const reopened = page.getByTestId('creative-colour-balance');
     await expect(reopened.getByTestId('creative-colour-balance-presets')).toHaveAttribute(
       'data-value',

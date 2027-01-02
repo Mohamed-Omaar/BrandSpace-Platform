@@ -2,13 +2,7 @@
 
 import Link from 'next/link';
 import { useId, useState } from 'react';
-import {
-  IMAGE_RULES_MAX,
-  IMAGE_RULE_MAX_LENGTH,
-  contrastRatio,
-  parseColour,
-  type Rgba,
-} from '@brandspace/shared';
+import { IMAGE_RULES_MAX, IMAGE_RULE_MAX_LENGTH, textReadableOn } from '@brandspace/shared';
 import { LayoutSample, StyleSample } from '../../../components/image-samples';
 import { SubmitButton } from '../../../components/pending-submit';
 import { inLanguage, useT } from '../../../i18n/words-context';
@@ -93,7 +87,14 @@ export function KitTop({ look, ...kit }: Kit & { readonly look: LookViewData }) 
         ) : null}
       </div>
       <div className="bsp-kit-board" aria-hidden="true">
-        <span className="bsp-kit-tile">{logo ? <img src={logo} alt="" /> : null}</span>
+        {logo ? (
+          <span className="bsp-kit-tile">
+            <img src={logo} alt="" />
+          </span>
+        ) : (
+          /* No logo yet: another of the brand's styles, never an empty box. */
+          <span>{on[2] ? <StyleSample sample={on[2].sample} colours={colours} /> : null}</span>
+        )}
         <span>{on[0] ? <StyleSample sample={on[0].sample} colours={colours} /> : null}</span>
         <span
           className="bsp-kit-board-h"
@@ -138,11 +139,6 @@ function Swatches({ palette }: { readonly palette: readonly string[] }) {
 
 // ------------------------------------------------------- colours, checked ---
 
-/** WCAG 2.2 AA for text. */
-const READABLE = 4.5;
-const LIGHT: Rgba = { r: 255, g: 255, b: 255, a: 1 };
-const DARK: Rgba = { r: 17, g: 17, b: 20, a: 1 };
-
 /**
  * CAN WORDS BE READ ON IT: the first three colours with white and with black
  * text, measured. Text on a brand colour is one of those two in this product.
@@ -155,14 +151,14 @@ export function ColourPairs({ palette }: { readonly palette: readonly string[] }
     t('creative.balance.accent'),
   ];
   const pairs = palette.slice(0, 3).flatMap((colour, index) => {
-    const under = parseColour(colour);
-    if (!under) return [];
-    return (['white', 'ink'] as const).map((text) => ({
+    const readable = textReadableOn(colour);
+    if (!readable) return [];
+    return (['white', 'black'] as const).map((text) => ({
       key: `${index}-${text}`,
       colour,
       role: roles[index]!,
-      white: text === 'white',
-      ok: contrastRatio(text === 'white' ? LIGHT : DARK, under) >= READABLE,
+      text,
+      ok: readable[text],
     }));
   });
   if (pairs.length === 0) return null;
@@ -176,12 +172,15 @@ export function ColourPairs({ palette }: { readonly palette: readonly string[] }
         <li key={pair.key} data-ok={pair.ok} data-testid={`look-colour-pair-${pair.key}`}>
           <svg viewBox="0 0 34 22" aria-hidden="true" focusable="false">
             <rect width="34" height="22" rx="11" fill={pair.colour} />
-            <text x="17" y="15.5" textAnchor="middle" data-on={pair.white ? 'white' : 'ink'}>
+            <text x="17" y="15.5" textAnchor="middle" data-on={pair.text}>
               Aa
             </text>
           </svg>
           <span className="bs-sr-only">
-            {t(pair.white ? 'bb.kit.whiteOn' : 'bb.kit.blackOn').replace('{role}', pair.role)}
+            {t(pair.text === 'white' ? 'bb.kit.whiteOn' : 'bb.kit.blackOn').replace(
+              '{role}',
+              pair.role,
+            )}
           </span>
           {t(pair.ok ? 'bb.kit.readable' : 'bb.kit.weak')}
         </li>

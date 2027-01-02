@@ -425,6 +425,8 @@ test('7 · a picture is uploaded from the composer into the one library', async 
 test('8 · an image is generated and lands in the Asset Library', async ({ page }) => {
   await enter(page, '/creative');
 
+  // PR 4 (D-635): the Studio opens on a product photo; a free description is "Your words".
+  await page.getByTestId('creative-mode-words').click();
   await page
     .getByTestId('creative-brief')
     .fill(`A single-origin pour over on a pale counter. Journey ${RUN}`);

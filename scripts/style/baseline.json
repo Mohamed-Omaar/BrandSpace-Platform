@@ -27,7 +27,7 @@
       "border-width": 179,
       "font-family": 3,
       "letter-spacing": 36,
-      "lit-token": 443,
+      "lit-token": 442,
       "radius": 1,
       "shadow": 23,
       "size": 52,
@@ -290,9 +290,6 @@
     },
     "apps/dashboard/src/app/[locale]/copilot/copilot-view.tsx": {
       "inline-style": 32
-    },
-    "apps/dashboard/src/app/[locale]/creative/creative-studio-view.tsx": {
-      "inline-style": 1
     },
     "apps/dashboard/src/app/[locale]/creative/page.tsx": {
       "inline-style": 12,
